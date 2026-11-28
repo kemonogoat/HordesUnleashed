@@ -1,0 +1,148 @@
+# =====================================================
+#              HORDES UNLEASHED - CONFIGURACIÓN
+#   1 día completo = 24000 ticks | 20 ticks = 1 segundo
+#   Ticks del día: 0 amanecer · 6000 mediodía · 13000 anochecer · 18000 medianoche
+#   La horda va en TIEMPO DEL SERVIDOR: una sola horda para todos, sus mobs se reparten entre los jugadores.
+#   Los mobs de la horda nunca sueltan nada, solo experiencia.
+#   Todo su equipo lleva Maldición de desaparición (los encantamientos se ponen en cada [mob]).
+#   Todo lo que rompan se regenera idéntico al terminar la horda.
+#   Se puede editar aquí o en el juego (solo operadores): Mods -> Hordes Unleashed -> Config.
+#   Si editas este archivo con el servidor abierto, se recarga solo (también la horda activa).
+#   (los colores de [ambiente] y "pasos" necesitan reiniciar)
+# =====================================================
+
+[horda]
+on         = true
+cada       = 10      # cada cuántos días hay horda
+primer     = 10      # día de la primera horda
+inicio     = 18000   # tick del día en que empieza (medianoche)
+fin        = 0       # tick en que termina, el día SIGUIENTE por la mañana (0 = amanecer)
+dormir     = false   # ¿se puede dormir la noche de horda?
+cargada    = ""      # horda (preset) cargada como actual; solo informativo
+
+[oleadas]
+# Nº de oleadas = duración de la horda / intervalo (por defecto 6000 / 600 = 10)
+intervalo   = 600   # ticks entre oleadas (20 = 1 s · 600 = 30 s · 1200 = 1 min)
+mobs_inicio = 20    # mobs en la primera oleada
+mobs_final  = 50    # mobs en la última (crece de forma lineal)
+maxspawn    = 160   # límite de mobs de la horda vivos a la vez. Si se llega al límite NO sale la siguiente
+descanso    = 0     # ticks de descanso al limpiar una oleada (0 = la siguiente al instante)
+                    # oleada hasta que matéis mobs y baje; entonces sale y rellena hasta el límite otra vez.
+distancia   = 75    # a cuántos bloques del jugador aparecen
+
+[misc]   # bloques, ambiente y avisos juntos, con divisiones
+# ---------------- Bloques ----------------
+romper   = true   # zombis cavan y rompen bloques (y los creepers explotan bloques)
+por_tick = 4      # máximo de bloques rotos por tick (toda la horda)
+irrompibles = ["minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:netherite_block",
+               "minecraft:ender_chest", "minecraft:spawner", "minecraft:trial_spawner",
+               "minecraft:vault", "minecraft:respawn_anchor", "minecraft:reinforced_deepslate",
+               "minecraft:budding_amethyst", "minecraft:conduit", "minecraft:dragon_egg",
+               "minecraft:beacon"]
+# ---------------- Ambiente (colores y pasos necesitan reiniciar) ----------------
+ambiente   = true        # cielo, niebla, agua y plantas rojas
+cielo      = "#8B0000"
+niebla     = "#5A0000"
+agua       = "#6B0000"
+plantas    = "#7A1010"   # pasto y hojas
+particulas = "minecraft:crimson_spore"   # "" = sin partículas
+oscurecer  = true        # bossbar roja con oscurecimiento y niebla
+transicion = 200         # ticks que dura el cambio de color gradual (10 s)
+pasos      = 10          # más pasos = más suave, pero más carga para el cliente
+# ---------------- Avisos ----------------
+aviso        = "¡HORDA EN CAMINO!"
+color        = "#FF0000"
+segundos     = 10
+bossbar      = "HORDA"
+snd_inicio   = ["minecraft:event.raid.horn", "minecraft:entity.wither.spawn"]
+snd_oleada   = "minecraft:event.raid.horn"
+victoria     = "¡HORDA SUPERADA!"
+snd_victoria = "minecraft:ui.toast.challenge_complete"
+volumen      = 1.0
+
+[orquesta]   # horda orquestada aplicada: tramos en orden "desde-hasta:horda" (oleadas de ESA horda; hasta 0 = hasta su última)
+#   Cada tramo empieza cuando matáis todo lo del anterior. Se crean y aplican desde el juego (Horda activa).
+on = false   # false = una única horda (la aplicada)
+inicio = -1   # inicio/fin propios de la orquesta aplicada (-1 = los de [horda])
+fin = -1
+etapas = []
+
+[apocalipsis]   # orquesta apocalipsis aplicada (se crea con ☠ en el juego)
+nombre = ""
+cada = 50
+primer = 50
+
+# =====================================================
+#                       MOBS
+#  Cada bloque [mob] es un tipo de mob. Copia un bloque para añadir más, sin límite.
+#  armadura: casco, pechera, pantalón, botas ("" = vacío)
+#  arma / izq (mano izquierda): "" = vacío | si no lo escribes, usa el equipo normal del mob
+#  efectos: "id nivel" en romano (I = nivel 1, II = nivel 2...)
+#  encantamientos: "encantamiento:nivel, otro:nivel" (nivel en romano). Van SIEMPRE en las piezas
+#      compatibles de ESTE mob (arma, armadura...). Sin "minecraft:" = vanilla; los de mods con su ID:
+#        encantamientos = "power:II, punch:I, flame:I"
+#        encantamientos = "protection:IV, mimod:robo_vida:II"
+#      Sin nivel ("power") = nivel máximo. Si quieres el mismo mob con otros encantamientos/efectos,
+#      copia el bloque [mob] y cambia lo que quieras (cada bloque es un tipo de mob distinto).
+#  peso: qué tanto sale este mob comparado con los demás (se reparte solo, siempre suma 100%)
+#  evo: cuánto sube o baja su peso en cada oleada. Admite NEGATIVOS: evo = 1 sale cada vez más,
+#       evo = -1 sale cada vez menos (el peso nunca baja de 0). evo = 0 = siempre igual.
+#  Sin peso = sale al azar junto a los demás
+# =====================================================
+
+# Zombi blindado (el de siempre)
+[mob]
+entidad   = "minecraft:zombie"
+armadura  = ["minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_boots"]
+arma      = "minecraft:iron_sword"
+izq       = "minecraft:shield"
+efectos   = ["minecraft:regeneration I"]
+peso      = 35
+evo       = -1
+
+# Esqueleto con arco de Poder II
+[mob]
+entidad = "minecraft:skeleton"
+arma    = "minecraft:bow"
+encantamientos = "power:II"
+peso    = 25
+evo     = 1
+
+# Araña normal
+[mob]
+entidad = "minecraft:spider"
+peso    = 15
+
+# Creeper normal (rompe bloques si [bloques] romper = true; se regeneran)
+[mob]
+entidad = "minecraft:creeper"
+peso    = 10
+evo     = 0.5
+
+# Zombi ahogado con tridente
+[mob]
+entidad = "minecraft:drowned"
+arma    = "minecraft:trident"
+encantamientos = "impaling:I"
+peso    = 5
+
+# Pillager con ballesta de Carga rápida I
+[mob]
+entidad = "minecraft:pillager"
+arma    = "minecraft:crossbow"
+encantamientos = "quick_charge:I"
+peso    = 6
+evo     = 1
+
+# Vindicador con hacha de hierro (sale más en las últimas oleadas)
+[mob]
+entidad = "minecraft:vindicator"
+arma    = "minecraft:iron_axe"
+peso    = 3
+evo     = 1
+
+# Bruja normal
+[mob]
+entidad = "minecraft:witch"
+peso    = 3
+evo     = 0.5
