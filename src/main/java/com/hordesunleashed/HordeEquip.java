@@ -38,6 +38,10 @@ public final class HordeEquip {
 
     public static void resetWarnings() { WARNED.clear(); }
 
+    static void warnOnce(String what) {
+        if (WARNED.add(what)) HordaConfig.LOG.warn("[Hordes Unleashed] No se pudo sacar un mob: {}", what);
+    }
+
     /**
      * null = no definido o "*" (equipo normal), EMPTY = "" (vacío), o el ítem.
      * Acepta componentes como /give: "minecraft:bow[enchantments={levels:{'minecraft:power':2}}]".
@@ -94,6 +98,70 @@ public final class HordeEquip {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack st = m.getItemBySlot(slot);
             if (!st.isEmpty()) enchant(l, st, c);
+            m.setDropChance(slot, 0f);
+        }
+    }
+
+    // ---------------- equipo al azar (opción de la raid) ----------------
+
+    private static java.util.List<Item>[] ARMOR_POOL;
+    private static java.util.List<Item> WEAPON_POOL;
+
+    @SuppressWarnings("unchecked")
+    private static void pools() {
+        if (WEAPON_POOL != null) return;
+        ARMOR_POOL = new java.util.List[4];
+        for (int k = 0; k < 4; k++) ARMOR_POOL[k] = new java.util.ArrayList<>();
+        WEAPON_POOL = new java.util.ArrayList<>();
+        for (Item it : BuiltInRegistries.ITEM) {
+            ItemStack st = new ItemStack(it);
+            if (st.getRarity() == net.minecraft.world.item.Rarity.EPIC) continue;   // nada de armas de jefe
+            if (it instanceof net.minecraft.world.item.ArmorItem a) {
+                for (int k = 0; k < 4; k++) if (a.getEquipmentSlot() == ARMOR[k]) ARMOR_POOL[k].add(it);
+            } else if (it instanceof net.minecraft.world.item.SwordItem || it instanceof net.minecraft.world.item.AxeItem
+                    || it instanceof net.minecraft.world.item.TridentItem || it instanceof net.minecraft.world.item.MaceItem) {
+                WEAPON_POOL.add(it);
+            }
+        }
+    }
+
+    /** Elige al azar, con preferencia (70 %) por lo que añaden otros mods. */
+    @Nullable
+    private static Item pickPrefModded(java.util.List<Item> pool, RandomSource r) {
+        if (pool.isEmpty()) return null;
+        java.util.List<Item> mod = new java.util.ArrayList<>();
+        for (Item it : pool) if (!BuiltInRegistries.ITEM.getKey(it).getNamespace().equals("minecraft")) mod.add(it);
+        java.util.List<Item> from = !mod.isEmpty() && r.nextFloat() < 0.7f ? mod : pool;
+        return from.get(r.nextInt(from.size()));
+    }
+
+    /**
+     * Raid con "equipo al azar": cada pieza de armadura (40 %) y el arma cuerpo a cuerpo (45 %) se cambian por una
+     * al azar de cualquier mod, y todo lo que lleva recibe encantamientos al azar (como en una mesa, nivel 5-30).
+     * Los que llevan arco o ballesta lo conservan.
+     */
+    public static void randomGear(ServerLevel l, Mob m, RandomSource r) {
+        pools();
+        for (int k = 0; k < 4; k++) {
+            if (r.nextFloat() >= 0.4f) continue;
+            Item it = pickPrefModded(ARMOR_POOL[k], r);
+            if (it != null) m.setItemSlot(ARMOR[k], new ItemStack(it));
+        }
+        ItemStack hand = m.getMainHandItem();
+        boolean ranged = hand.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem;
+        if (!ranged && r.nextFloat() < 0.45f) {
+            Item it = pickPrefModded(WEAPON_POOL, r);
+            if (it != null && !(m instanceof net.minecraft.world.entity.monster.Drowned && !(it instanceof net.minecraft.world.item.TridentItem)))
+                m.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(it));
+        }
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack st = m.getItemBySlot(slot);
+            if (st.isEmpty()) continue;
+            if (r.nextFloat() < 0.6f) {
+                ItemStack en = EnchantmentHelper.enchantItem(r, st.copy(), 5 + r.nextInt(26), l.registryAccess(), Optional.empty());
+                if (!en.isEmpty()) { st = en; m.setItemSlot(slot, st); }
+            }
+            vanish(l, st);
             m.setDropChance(slot, 0f);
         }
     }

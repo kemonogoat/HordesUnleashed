@@ -373,6 +373,212 @@ es.update({"presets.individual":"Individuales","presets.orchestrated":"Orquestad
 "presets.info_orch1":"%s horda · %s oleadas","orch.total":"Total: %s oleadas · cada horda usa su propio intervalo"})
 
 
+# ---- 2.4.0: jerarquía oleada < raid < horda (< apocalipsis), tabla de la línea de tiempo, descansos
+en.update({
+"title":"Hordes Unleashed setup","tab.editor":"Raid editor",
+"presets.individual":"Available raids","presets.orchestrated":"Hordes",
+"presets.none":"Empty: create one in the Raid editor","presets.none_orch":"Empty: build one on the right",
+"presets.hint":"Tick one and press Apply · Right click for more",
+"presets.info_orch":"%s raids · %s waves","presets.info_orch1":"%s raid · %s waves",
+"loaded.orch_tag":"(horde)","loaded.raid_tag":"(raid)",
+"name.horde":"Name of the raid","name.orch":"Name of the horde","base.horde":"raid","base.orch":"horde",
+"missing.ignored":"Ignored in the raid",
+"timeline.pick":"choose raid","timeline.from":"from","timeline.to":"to","timeline.missing":"That raid no longer exists",
+"timeline.add":"+ Add raid","timeline.add_rest":"+ Add rest","timeline.rest":"Rest","timeline.rest.unit":"ticks (%s s)",
+"timeline.rest.tip1":"Rest: extra preparation time before the next raid",
+"timeline.rest.tip2":"In ticks (1200 = 1 min). Always respected, also in the apocalypse",
+"timeline.range.tip1":"Which waves of that raid are played: from wave A to wave B",
+"timeline.range.tip2":"B empty (∞) = until its last wave",
+"table.raid":"Raid","table.range":"Wave interval","table.waves":"Waves","table.mobs":"Mobs",
+"orch.total":"Total: %s waves · %s mobs · each raid keeps its own interval",
+"orch.times":"Start and end of this horde (23000 = the sun peeks over the horizon)",
+"orch.times.apoc":"The apocalypse only ends when its whole timeline is done",
+"mega.tip":"No end at sunrise: lasts the whole timeline · maxspawn x2 · storm",
+"apoc.none":"Create a horde with ☠ to use the apocalypse",
+"editor.info":"%s waves · %s mobs","editor.info.tip1":"Waves and total mobs of this raid in one horde night",
+"editor.info.tip2":"Duration %s ticks / interval %s ticks (rounded)","editor.loaded_tag":"(applied)",
+"weight.tip1":"Weight: how often this mob spawns compared to the others",
+"weight.tip2":"Range: 0 or more · 0 = never · empty = average of the others",
+"weight.tip3":"E.g. zombie 30 and skeleton 10 → 3 of every 4 are zombies",
+"evo.tip1":"Evo: how much its weight changes on each wave",
+"evo.tip2":"Range: any number, negatives and decimals too · 0 = no change",
+"evo.tip3":"Weight on wave N = weight + evo × (N − 1), never below 0",
+"evo.tip4":"E.g. weight 10, evo 5 → 10, 15, 20… · evo -2 → 10, 8, 6…",
+"sec.per_horde":"Options of this raid","sec.global":"Global options (every horde and raid)",
+"sec.sep":"▲ this raid only  ·  everything ▼","sec.horde":"Schedule",
+"btn.apply.tip":"Applies the ticked raid or horde as the active horde","ctx.merge":"Merge %s into a new raid",
+"btn.import.tip":"Creates a new raid from a toml in the clipboard","st.preset_bad":"That raid has an error: %s",
+})
+es.update({
+"title":"Configuración de Hordes Unleashed","tab.editor":"Editor de raids",
+"presets.individual":"Raids disponibles","presets.orchestrated":"Hordas",
+"presets.none":"Vacío: créala en el Editor de raids","presets.none_orch":"Vacío: créala a la derecha",
+"presets.hint":"Marca una y pulsa Aplicar · Clic derecho para más",
+"presets.info_orch":"%s raids · %s oleadas","presets.info_orch1":"%s raid · %s oleadas",
+"loaded.orch_tag":"(horda)","loaded.raid_tag":"(raid)",
+"name.horde":"Nombre de la raid","name.orch":"Nombre de la horda","base.horde":"raid","base.orch":"horda",
+"missing.ignored":"Se ignora en la raid",
+"timeline.pick":"elegir raid","timeline.from":"desde","timeline.to":"a","timeline.missing":"Esa raid ya no existe",
+"timeline.add":"+ Añadir raid","timeline.add_rest":"+ Añadir descanso","timeline.rest":"Descanso","timeline.rest.unit":"ticks (%s s)",
+"timeline.rest.tip1":"Descanso: tiempo extra de preparación antes de la raid siguiente",
+"timeline.rest.tip2":"En ticks (1200 = 1 min). Se respeta siempre, también en el apocalipsis",
+"timeline.range.tip1":"Qué oleadas de esa raid se juegan: desde la oleada A hasta la B",
+"timeline.range.tip2":"B vacío (∞) = hasta su última oleada",
+"table.raid":"Raid","table.range":"Intervalo de oleadas","table.waves":"Oleadas","table.mobs":"Mobs",
+"orch.total":"Total: %s oleadas · %s mobs · cada raid usa su propio intervalo",
+"orch.times":"Inicio y fin de esta horda (23000 = el sol se asoma por el horizonte)",
+"orch.times.apoc":"El apocalipsis solo termina al acabar toda su línea de tiempo",
+"mega.tip":"No termina al amanecer: dura toda la línea de tiempo · maxspawn x2 · tormenta",
+"apoc.none":"Crea una horda con ☠ para usar el apocalipsis",
+"editor.info":"%s oleadas · %s mobs","editor.info.tip1":"Oleadas y mobs totales de esta raid en una noche de horda",
+"editor.info.tip2":"Duración %s ticks / intervalo %s ticks (redondeado)","editor.loaded_tag":"(aplicada)",
+"weight.tip1":"Peso: qué tan seguido sale este mob frente a los demás",
+"weight.tip2":"Rango: 0 o más · 0 = nunca sale · vacío = promedio de los demás",
+"weight.tip3":"Ej: zombi 30 y esqueleto 10 → 3 de cada 4 son zombis",
+"evo.tip1":"Evo: cuánto cambia su peso en cada oleada",
+"evo.tip2":"Rango: cualquier número, también negativo o decimal · 0 = no cambia",
+"evo.tip3":"Peso en la oleada N = peso + evo × (N − 1), nunca menos de 0",
+"evo.tip4":"Ej: peso 10, evo 5 → 10, 15, 20… · evo -2 → 10, 8, 6…",
+"sec.per_horde":"Opciones de esta raid","sec.global":"Opciones globales (todas las hordas y raids)",
+"sec.sep":"▲ solo esta raid  ·  todo ▼","sec.horde":"Calendario",
+"btn.apply.tip":"Aplica la raid u horda marcada como la horda activa","ctx.merge":"Fusionar %s en una raid nueva",
+"btn.import.tip":"Crea una raid nueva desde un toml del portapapeles","st.preset_bad":"Esa raid tiene un error: %s",
+})
+opt_en.update({
+"inicio":("Start (tick)","13000 = sunset · 18000 = midnight"),
+"fin":("End (tick)","23000 = the sun peeks over the horizon · 0 = already daytime"),
+"intervalo":("Wave interval (ticks)","Ticks between waves of this raid (600 = 30 s). Now: %s waves"),
+"maxspawn":("Max alive (maxspawn)","Split among active players; when full, the wave waits until you kill (x2 and shared in the apocalypse)"),
+"on":("Hordes enabled","false = no hordes and no apocalypse"),
+"cada":("Horde every (days)","Days between horde nights"),
+"apoc_reunir":("Gather players","Warns 1 min before; at the start everyone is teleported to the biggest group of players"),
+})
+opt_es.update({
+"inicio":("Inicio (tick)","13000 = anochecer · 18000 = medianoche"),
+"fin":("Fin (tick)","23000 = el sol se asoma por el horizonte · 0 = ya es de día"),
+"intervalo":("Intervalo entre oleadas (ticks)","Ticks entre oleadas de esta raid (600 = 30 s). Ahora: %s oleadas"),
+"maxspawn":("Máximo vivos (maxspawn)","Se reparte entre los jugadores activos; al llegar, la oleada espera a que mates (x2 y común en el apocalipsis)"),
+"on":("Hordas activadas","falso = no hay hordas ni apocalipsis"),
+"cada":("Horda cada (días)","Días entre noches de horda"),
+"apoc_reunir":("Reunir jugadores","1 min antes avisa y al empezar teletransporta a todos al grupo de jugadores más grande"),
+})
+msg_en.update({"preset_saved":"Saved: %s","preset_deleted":"Deleted: %s","preset_renamed":"Renamed: %s → %s","only_ops":"Only operators can edit the hordes."})
+msg_es.update({"preset_saved":"Guardado: %s","preset_deleted":"Borrado: %s","preset_renamed":"Renombrado: %s → %s","only_ops":"Solo los operadores pueden editar las hordas."})
+
+
+# ---- 2.5.0: límites de oleadas, solo se aplican hordas, ambiente por raid (cliente), secciones plegables
+en.update({
+"slot.active":"Active event","timeline.rest.unit":"ticks",
+"timeline.max":"This raid has at most %s waves on this night","timeline.max2":"Its interval decides it: lower the number or change the interval",
+"presets.hint":"Tick a horde and press Apply · Right click for more",
+"btn.apply.tip":"Applies the ticked horde (raids are used inside a horde)",
+"sec.raid_ambient":"Ambient of this raid (players with the mod)","sec.ambient":"Global ambient (every player · restart)",
+})
+es.update({
+"slot.active":"Evento activo","timeline.rest.unit":"ticks",
+"timeline.max":"Esta raid tiene como máximo %s oleadas en esta noche","timeline.max2":"Lo decide su intervalo: baja el número o cambia el intervalo",
+"presets.hint":"Marca una horda y pulsa Aplicar · Clic derecho para más",
+"btn.apply.tip":"Aplica la horda marcada (las raids se usan dentro de una horda)",
+"sec.raid_ambient":"Ambiente de esta raid (jugadores con el mod)","sec.ambient":"Ambiente global (todos los jugadores · reiniciar)",
+})
+opt_en.update({
+"ambiente_raid":("Raid ambient","Red moon, sky and fog of this raid for players with the mod (no restart)"),
+"luna":("Moon","Moon color during this raid #RRGGBB"),
+"cielo_raid":("Sky","Sky color during this raid #RRGGBB (darker in the apocalypse)"),
+"niebla_raid":("Fog","Fog color during this raid #RRGGBB (darker in the apocalypse)"),
+"ambiente":("Red biomes","Red sky, water and plants for every player, even without the mod (restart for colors)"),
+})
+opt_es.update({
+"ambiente_raid":("Ambiente de la raid","Luna, cielo y niebla de esta raid para jugadores con el mod (sin reiniciar)"),
+"luna":("Luna","Color de la luna durante esta raid #RRGGBB"),
+"cielo_raid":("Cielo","Color del cielo durante esta raid #RRGGBB (más oscuro en el apocalipsis)"),
+"niebla_raid":("Niebla","Color de la niebla durante esta raid #RRGGBB (más oscuro en el apocalipsis)"),
+"ambiente":("Biomas rojos","Cielo, agua y plantas rojas para todos, aunque no tengan el mod (colores: reiniciar)"),
+})
+
+# ---- 2.6.0: ambiente completo por raid (todos tienen el mod), habilidades de armas, no guardar si se pasa
+en.update({
+"sec.raid_ambient":"Ambient of this raid","sec.ambient":"Ambient",
+"orch.cant_save":"Can't save: a raid asks for more waves than it has",
+})
+es.update({
+"sec.raid_ambient":"Ambiente de esta raid","sec.ambient":"Ambiente",
+"orch.cant_save":"No se puede guardar: una raid pide más oleadas de las que tiene",
+})
+opt_en.update({
+"ambiente_raid":("Raid ambient","Moon, sky, fog, water, plants and particles of this raid"),
+"agua_raid":("Water","Water color during this raid #RRGGBB"),
+"plantas_raid":("Plants","Grass and leaves color during this raid #RRGGBB"),
+"particulas_raid":("Particles","Ambient particle ID, e.g. minecraft:crimson_spore (empty = none)"),
+"habilidades":("Weapon abilities","Mobs use the right-click abilities of modded weapons (some may not work)"),
+})
+opt_es.update({
+"ambiente_raid":("Ambiente de la raid","Luna, cielo, niebla, agua, vegetación y partículas de esta raid"),
+"agua_raid":("Agua","Color del agua durante esta raid #RRGGBB"),
+"plantas_raid":("Vegetación","Color del pasto y las hojas durante esta raid #RRGGBB"),
+"particulas_raid":("Partículas","ID de partícula ambiental, ej: minecraft:crimson_spore (vacío = ninguna)"),
+"habilidades":("Habilidades de armas","Los mobs usan las habilidades de clic derecho de armas de mods (alguna puede no funcionar)"),
+})
+
+# 2.7.0: música, estrellas
+en.update({
+"sec.raid_music":"Music of this raid",
+"song.none":"(no song)","song.pick":"Choose…","song.uploading_short":"Uploading…",
+"song.tip":"Ogg Vorbis (.ogg) song, max 30 MB. Choose it in the file manager or drop the file on this field. Players get it in the background, without notice.",
+"song.missing":"This song is no longer on the server",
+"song.dialog":"Choose a song (.ogg)",
+"song.uploading":"Uploading %s…",
+"song.drop_where":"Drop the file on a song field",
+"song.err.too_big":"The song is too big (max 30 MB)",
+"song.err.not_ogg":"It is not an .ogg file (Minecraft only plays Ogg Vorbis; convert it with Audacity or ffmpeg)",
+"song.err.bad_name":"Invalid file name",
+"song.err.read":"Could not read the file",
+"song.err.local":"Enter a world to upload songs",
+"song.err.dialog":"Could not open the file manager: drop the file on the field instead",
+"orch.apoc_music":"♪ Apocalypse",
+})
+es.update({
+"sec.raid_music":"Música de esta raid",
+"song.none":"(sin canción)","song.pick":"Elegir…","song.uploading_short":"Subiendo…",
+"song.tip":"Canción Ogg Vorbis (.ogg), máx. 30 MB. Elígela en el gestor de archivos o suelta el archivo encima de este campo. Los jugadores la reciben en segundo plano, sin aviso.",
+"song.missing":"Esta canción ya no está en el servidor",
+"song.dialog":"Elige una canción (.ogg)",
+"song.uploading":"Subiendo %s…",
+"song.drop_where":"Suelta el archivo encima de un campo de canción",
+"song.err.too_big":"La canción es demasiado grande (máx. 30 MB)",
+"song.err.not_ogg":"No es un archivo .ogg (Minecraft solo reproduce Ogg Vorbis; conviértelo con Audacity o ffmpeg)",
+"song.err.bad_name":"Nombre de archivo no válido",
+"song.err.read":"No se pudo leer el archivo",
+"song.err.local":"Entra en un mundo para subir canciones",
+"song.err.dialog":"No se pudo abrir el gestor de archivos: suelta el archivo encima del campo",
+"orch.apoc_music":"♪ Apocalipsis",
+})
+opt_en.update({
+"estrellas_raid":("Stars","Base color of the stars: each one takes a different shade around it #RRGGBB"),
+"musica":("Song","Plays once when this raid starts (the apocalypse song overrides it). Respects each player's Music volume"),
+})
+opt_es.update({
+"estrellas_raid":("Estrellas","Color base de las estrellas: cada una toma un tono distinto alrededor #RRGGBB"),
+"musica":("Canción","Suena una vez al empezar esta raid (la del apocalipsis manda sobre ella). Respeta el volumen de Música de cada jugador"),
+})
+msg_en.update({"song_uploaded":"Song uploaded: %s"})
+msg_es.update({"song_uploaded":"Canción subida: %s"})
+
+# 2.8.0
+en.update({"loaded.raid_tag":"(raid)","slot.active_clear":"Remove the active event (no horde nights until you apply another)"})
+es.update({"loaded.raid_tag":"(raid)","slot.active_clear":"Quitar el evento activo (no habrá noches de horda hasta que apliques otro)"})
+opt_en.update({
+"apoc_musica":("Apocalypse song","Overrides the raid songs and loops for the whole apocalypse (.ogg). Respects each player's Music volume"),
+"ambiente_raid":("Raid ambient","Moon, sky, fog, stars and particles of this raid (the terrain is never changed)"),
+})
+opt_es.update({
+"apoc_musica":("Canción del apocalipsis","Manda sobre las de las raids y suena en bucle todo el apocalipsis (.ogg). Respeta el volumen de Música de cada jugador"),
+"ambiente_raid":("Ambiente de la raid","Luna, cielo, niebla, estrellas y partículas de esta raid (el terreno no se toca)"),
+})
+
+opt_en.update({"equipo_azar":("Random gear","Weapons and armor picked at random from every mod (mostly modded), with random enchantments")})
+opt_es.update({"equipo_azar":("Equipo al azar","Armas y armaduras al azar de todos los mods (sobre todo de mods), con encantamientos al azar")})
+
 def build(g, o, m):
     d = {G + k: v for k, v in g.items()}
     for k, (l, ds) in o.items():

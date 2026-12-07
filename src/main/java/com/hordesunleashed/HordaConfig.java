@@ -25,7 +25,8 @@ public final class HordaConfig {
 
     // [horda]
     public boolean activar = true;
-    public int cadaDias = 10, primerDia = 10, inicioTick = 18000, finTick = 0;
+    /** fin por defecto 23000 = el sol se asoma por el horizonte */
+    public int cadaDias = 10, primerDia = 10, inicioTick = 18000, finTick = 23000;
     public boolean dormir = false;
     /** nombre de la horda (preset) cargada como actual; solo informativo */
     public String cargada = "";
@@ -39,20 +40,22 @@ public final class HordaConfig {
     /** [apocalipsis]: orquesta apocalipsis aplicada ("" = ninguna) y cada cuántos días llega */
     public String apocNombre = "";
     public int apocCada = 50, apocPrimer = 50;
+    /** apocalipsis: 1 minuto antes avisa y al empezar teletransporta a todos al grupo de jugadores más grande */
+    public boolean apocReunir = true;
+    /** canción del apocalipsis (manda sobre las de las raids y suena en bucle) */
+    public String apocCancion = "";
+    /** lo aplicado en "Evento activo" es una raid suelta (no una horda) */
+    public boolean cargadaRaid;
     // [oleadas]
     public int intervalo = 600, mobsInicio = 20, mobsFinal = 50, maxSpawn = 160;
-    /** ticks de descanso tras limpiar una oleada (0 = la siguiente sale al instante) */
-    public int descanso = 0;
     public double distancia = 75;
     // [bloques]
     public boolean romper = true;
     public int bloquesPorTick = 4;
     public final Set<String> irrompibles = new LinkedHashSet<>();
-    // [ambiente]
-    public boolean ambiente = true, oscurecer = true;
-    public int cielo = 0x8B0000, niebla = 0x5A0000, agua = 0x6B0000, plantas = 0x7A1010;
-    public String particulas = "minecraft:crimson_spore";
-    public int transicion = 200, pasos = 10;
+    // ambiente global: solo el oscurecimiento de la bossbar y cuánto tarda el fundido de colores
+    public boolean oscurecer = true;
+
     // [avisos]
     public String tituloAviso = "¡HORDA EN CAMINO!", tituloVictoria = "¡HORDA SUPERADA!", tituloBossbar = "HORDA";
     public int colorTitulo = 0xFF0000, avisoSegundos = 10;
@@ -60,17 +63,37 @@ public final class HordaConfig {
     public String sonidoOleada = "minecraft:event.raid.horn",
             sonidoVictoria = "minecraft:ui.toast.challenge_complete";
     public float volumen = 1f;
+    // [raid_ambiente]: ambiente de ESTA raid, en el cliente (luna, cielo, niebla, agua, vegetación y partículas)
+    public boolean ambienteRaid = true;
+    public int lunaRaid = 0xFF2A1A, cieloRaid = 0x8B0000, nieblaRaid = 0x5A0000;
+    public String particulasRaid = "minecraft:crimson_spore";
+    /** estrellas: color base (cada estrella toma un tono distinto alrededor de él) */
+    public int estrellasRaid = 0xFF4A3A;
+    /** canción de esta raid (archivo .ogg subido por el operador; "" = ninguna) */
+    public String musica = "";
+    /** solo en hordas guardadas (apocalipsis): su canción, que manda sobre todas y suena en bucle */
+    public String apocMusica = "";
+    /** los mobs usan las habilidades de clic derecho de sus armas de mods */
+    public boolean habilidades = false;
+    /** [oleadas] equipo_azar: armas y armaduras al azar (de todos los mods) con encantamientos al azar */
+    public boolean equipoAzar;
     // mobs
     public final List<MobCfg> mobs = new ArrayList<>();
     // [orquesta]: etapas de la línea de tiempo (oleada desde la que se usa cada preset)
     public final List<Stage> etapas = new ArrayList<>();
 
-    /** Tramo de una horda orquestada: la horda "preset" desde su oleada "from" hasta su oleada "to" (0 = hasta su última). */
+    /**
+     * Elemento de la línea de tiempo de una horda: la raid "preset" desde su oleada "from" hasta su oleada "to"
+     * (0 = hasta su última), o un descanso (rest > 0 ticks) que retrasa la raid siguiente.
+     */
     public static final class Stage {
-        public int from, to;
+        public int from, to, rest;
         public String preset;
         public Stage(int from, int to, String preset) { this.from = Math.max(1, from); this.to = Math.max(0, to); this.preset = preset; }
-        public String text() { return from + "-" + to + ":" + preset; }
+        public static Stage rest(int ticks) { Stage s = new Stage(1, 0, ""); s.rest = Math.max(20, ticks); return s; }
+        public boolean isRest() { return rest > 0; }
+        public Stage copy() { Stage s = new Stage(from, to, preset); s.rest = rest; return s; }
+        public String text() { return isRest() ? "descanso:" + rest : from + "-" + to + ":" + preset; }
     }
 
     /** Duración de la horda en ticks y oleadas de ESTA horda con esa duración (redondeado). */
@@ -90,10 +113,23 @@ public final class HordaConfig {
     /** nivel 0 = nivel maximo del encantamiento */
     public record Ench(String id, int nivel) {}
 
-    /** Duración en ticks: desde inicio_tick del día de horda hasta fin_tick del día siguiente. */
-    public int duracion() { return 24000 - inicioTick + finTick; }
+    /** Duración en ticks: de inicio_tick a fin_tick (si fin <= inicio, el fin es del día siguiente). */
+    public int duracion() { return span(inicioTick, finTick); }
 
-    public int oleadas() { return Math.max(1, duracion() / Math.max(1, intervalo)); }
+    public int oleadas() { return oleadasEn(duracion()); }
+
+    /** Mobs de la oleada "local" (1..) de esta raid si tiene "total" oleadas: crece de mobs_inicio a mobs_final. */
+    public int mobsOleada(int local, int total) {
+        double f = total <= 1 ? 1.0 : Math.min(1.0, (double) (local - 1) / (total - 1));
+        return (int) Math.round(mobsInicio + (mobsFinal - mobsInicio) * f);
+    }
+
+    /** Mobs que salen en toda la raid (de la oleada "from" a la "to"; to <= 0 = hasta la última). */
+    public int mobsTotales(int duracionTicks, int from, int to) {
+        int total = oleadasEn(duracionTicks), last = to > 0 ? to : total, n = 0;
+        for (int w = Math.max(1, from); w <= last; w++) n += mobsOleada(w, total);
+        return n;
+    }
 
     public static Path path() { return FMLPaths.CONFIGDIR.get().resolve("hordesunleashed.toml"); }
 
@@ -165,13 +201,13 @@ public final class HordaConfig {
         finTick = Math.floorMod(i(h, finTick, "fin"), 24000);
         dormir = b(h, dormir, "dormir");
         cargada = s(h, cargada, "cargada");
+        cargadaRaid = b(h, false, "cargada_raid");
 
         Config o = sec(root, "oleadas");
         intervalo = Math.max(20, i(o, intervalo, "intervalo"));
         mobsInicio = Math.max(0, i(o, mobsInicio, "mobs_inicio"));
         mobsFinal = Math.max(0, i(o, mobsFinal, "mobs_final"));
         maxSpawn = Math.max(1, i(o, maxSpawn, "maxspawn"));
-        descanso = Math.max(0, i(o, descanso, "descanso"));
         distancia = Math.max(16, d(o, distancia, "distancia"));
 
         // [misc] junta bloques, ambiente y avisos
@@ -180,15 +216,7 @@ public final class HordaConfig {
         bloquesPorTick = Math.max(1, i(bl, bloquesPorTick, "por_tick"));
         for (String id : list(bl, "irrompibles")) irrompibles.add(id.trim());
 
-        ambiente = b(a, ambiente, "ambiente");
-        cielo = color(s(a, null, "cielo"), cielo);
-        niebla = color(s(a, null, "niebla"), niebla);
-        agua = color(s(a, null, "agua"), agua);
-        plantas = color(s(a, null, "plantas"), plantas);
-        particulas = s(a, particulas, "particulas");
         oscurecer = b(a, oscurecer, "oscurecer");
-        transicion = Math.max(1, i(a, transicion, "transicion"));
-        pasos = Math.max(1, Math.min(50, i(a, pasos, "pasos")));
 
         tituloAviso = s(av, tituloAviso, "aviso");
         colorTitulo = color(s(av, null, "color"), colorTitulo);
@@ -200,22 +228,37 @@ public final class HordaConfig {
         sonidoVictoria = s(av, sonidoVictoria, "snd_victoria");
         volumen = (float) d(av, volumen, "volumen");
 
+        Config ra = sec(root, "raid_ambiente");
+        ambienteRaid = b(ra, ambienteRaid, "on");
+        lunaRaid = color(s(ra, null, "luna"), lunaRaid);
+        cieloRaid = color(s(ra, null, "cielo"), cieloRaid);
+        nieblaRaid = color(s(ra, null, "niebla"), nieblaRaid);
+        particulasRaid = s(ra, particulasRaid, "particulas");
+        estrellasRaid = color(s(ra, null, "estrellas"), estrellasRaid);
+        musica = s(ra, musica, "musica");
+        habilidades = b(o, habilidades, "habilidades");
+        equipoAzar = b(o, equipoAzar, "equipo_azar");
+
         // [orquesta] línea de tiempo: desde la oleada N se usan los mobs del preset P
         Config orq = sec(root, "orquesta");
         orquesta = b(orq, !list(orq, "etapas").isEmpty(), "on");
         mega = b(orq, false, "apocalipsis");
+        apocMusica = s(orq, "", "musica");
         orqInicio = i(orq, -1, "inicio");
         orqFin = i(orq, -1, "fin");
         Config ap = sec(root, "apocalipsis");
         apocNombre = s(ap, "", "nombre");
         apocCada = Math.max(1, i(ap, apocCada, "cada"));
         apocPrimer = Math.max(0, i(ap, apocPrimer, "primer"));
+        apocReunir = b(ap, apocReunir, "reunir");
+        apocCancion = s(ap, "", "musica");
         // "3-5:horda" = de la oleada 3 a la 5 de esa horda (hasta 0 = hasta su última)
         for (String e : list(orq, "etapas")) {
             int k = e.indexOf(':');
             if (k <= 0) continue;
             String range = e.substring(0, k).trim(), name = e.substring(k + 1).trim();
             try {
+                if (range.equals("descanso")) { etapas.add(Stage.rest(Integer.parseInt(name))); continue; }
                 int d = range.indexOf('-');
                 if (d > 0) etapas.add(new Stage(Integer.parseInt(range.substring(0, d).trim()), Integer.parseInt(range.substring(d + 1).trim()), name));
             } catch (NumberFormatException ignored) {}
@@ -374,31 +417,25 @@ public final class HordaConfig {
         o.append("cada       = ").append(cadaDias).append("      # cada cuántos días hay horda\n");
         o.append("primer     = ").append(primerDia).append("      # día de la primera horda\n");
         o.append("inicio     = ").append(inicioTick).append("   # tick del día en que empieza (18000 = medianoche)\n");
-        o.append("fin        = ").append(finTick).append("       # tick en que termina, el día SIGUIENTE por la mañana (0 = amanecer)\n");
+        o.append("fin        = ").append(finTick).append("       # tick en que termina (23000 = el sol se asoma)\n");
         o.append("dormir     = ").append(dormir).append("   # ¿se puede dormir la noche de horda?\n");
         o.append("cargada    = ").append(q(cargada)).append("   # horda (preset) cargada como actual; solo informativo\n\n");
+        if (cargadaRaid) o.append("cargada_raid = true\n");
         o.append("[oleadas]\n# Nº de oleadas = duración de la horda / intervalo\n");
         o.append("intervalo   = ").append(intervalo).append("   # ticks entre oleadas (20 = 1 s · 600 = 30 s · 1200 = 1 min)\n");
         o.append("mobs_inicio = ").append(mobsInicio).append("    # mobs en la primera oleada\n");
         o.append("mobs_final  = ").append(mobsFinal).append("    # mobs en la última (crece de forma lineal)\n");
         o.append("maxspawn    = ").append(maxSpawn).append("   # límite de mobs vivos: al llegar, la siguiente oleada espera a que matéis mobs\n");
-        o.append("descanso    = ").append(descanso).append("\n");
-        o.append("distancia   = ").append(num(distancia)).append("    # a cuántos bloques del jugador aparecen\n\n");
+        o.append("distancia   = ").append(num(distancia)).append("    # a cuántos bloques del jugador aparecen\n");
+        o.append("habilidades = ").append(habilidades).append("   # los mobs usan las habilidades de clic derecho de armas de mods\n");
+        o.append("equipo_azar = ").append(equipoAzar).append("   # armas y armaduras al azar (también de mods) con encantamientos al azar\n\n");
         o.append("[misc]   # bloques, ambiente y avisos\n");
         o.append("# ---------------- Bloques ----------------\n");
         o.append("romper   = ").append(romper).append("   # zombis cavan y creepers explotan bloques (se regeneran al final)\n");
         o.append("por_tick = ").append(bloquesPorTick).append("      # máximo de bloques rotos por tick\n");
         o.append("irrompibles = ").append(ql(irrompibles)).append("\n");
-        o.append("# ---------------- Ambiente (colores y pasos necesitan reiniciar) ----------------\n");
-        o.append("ambiente   = ").append(ambiente).append("   # cielo, niebla, agua y plantas rojas\n");
-        o.append("cielo      = ").append(hex(cielo)).append("\n");
-        o.append("niebla     = ").append(hex(niebla)).append("\n");
-        o.append("agua       = ").append(hex(agua)).append("\n");
-        o.append("plantas    = ").append(hex(plantas)).append("   # pasto y hojas\n");
-        o.append("particulas = ").append(q(particulas)).append("   # \"\" = sin partículas\n");
+        o.append("# ---------------- Ambiente (los colores van en cada raid) ----------------\n");
         o.append("oscurecer  = ").append(oscurecer).append("   # bossbar roja con oscurecimiento y niebla\n");
-        o.append("transicion = ").append(transicion).append("   # ticks del cambio de color gradual\n");
-        o.append("pasos      = ").append(pasos).append("    # más pasos = más suave, más carga\n");
         o.append("# ---------------- Avisos ----------------\n");
         o.append("aviso        = ").append(q(tituloAviso)).append("\n");
         o.append("color        = ").append(hex(colorTitulo)).append("\n");
@@ -409,6 +446,14 @@ public final class HordaConfig {
         o.append("victoria     = ").append(q(tituloVictoria)).append("\n");
         o.append("snd_victoria = ").append(q(sonidoVictoria)).append("\n");
         o.append("volumen      = ").append(num(volumen)).append("\n\n");
+        o.append("[raid_ambiente]   # colores de esta raid para jugadores con el mod\n");
+        o.append("on = ").append(ambienteRaid).append("\n");
+        o.append("luna = ").append(hex(lunaRaid)).append("\n");
+        o.append("cielo = ").append(hex(cieloRaid)).append("\n");
+        o.append("niebla = ").append(hex(nieblaRaid)).append("\n");
+        o.append("particulas = ").append(q(particulasRaid)).append("\n");
+        o.append("estrellas = ").append(hex(estrellasRaid)).append("\n");
+        o.append("musica = ").append(q(musica)).append("\n\n");
         o.append("[orquesta]   # horda orquestada aplicada: tramos en orden \"desde-hasta:horda\" (oleadas de esa horda)\n");
         o.append("on = ").append(orquesta).append("\n");
         o.append("inicio = ").append(orqInicio).append("\n");
@@ -419,7 +464,9 @@ public final class HordaConfig {
         o.append("[apocalipsis]\n");
         o.append("nombre = ").append(q(apocNombre)).append("\n");
         o.append("cada = ").append(apocCada).append("\n");
-        o.append("primer = ").append(apocPrimer).append("\n\n");
+        o.append("primer = ").append(apocPrimer).append("\n");
+        o.append("reunir = ").append(apocReunir).append("\n");
+        o.append("musica = ").append(q(apocCancion)).append("   # canción del apocalipsis (.ogg subido desde el juego)\n\n");
         o.append("""
                 # =====================================================
                 #                       MOBS
@@ -456,10 +503,13 @@ public final class HordaConfig {
     /** Ticks que dura algo que empieza a "ini" y acaba a "fin" (si fin <= ini, al día siguiente). */
     public static int span(int ini, int fin) { int d = Math.floorMod(fin - ini, 24000); return d == 0 ? 24000 : d; }
 
-    public static String orchToml(List<Stage> etapas, boolean mega, int inicio, int fin) {
+    public static String orchToml(List<Stage> etapas, boolean mega, int inicio, int fin) { return orchToml(etapas, mega, inicio, fin, ""); }
+
+    public static String orchToml(List<Stage> etapas, boolean mega, int inicio, int fin, String musica) {
         StringBuilder o = new StringBuilder("# Horda orquestada de Hordes Unleashed: tramos en orden, \"desde-hasta:horda\"\n");
         o.append("[orquesta]\non = true\napocalipsis = ").append(mega).append("\n");
         o.append("inicio = ").append(inicio).append("\nfin = ").append(fin).append("\n");
+        if (musica != null && !musica.isBlank()) o.append("musica = ").append(q(musica)).append("\n");
         List<String> et = new ArrayList<>();
         for (Stage st : etapas) et.add(st.text());
         o.append("etapas = ").append(ql(et)).append("\n");

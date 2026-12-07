@@ -22,7 +22,7 @@ public final class HordaData extends SavedData {
     public boolean active, apoc;
     public long startAbs, endAbs, nextAbs;
     public int wavesDone, totalWaves, hordeNumber;
-    public long lastHordeDay = Long.MIN_VALUE, warnedDay = Long.MIN_VALUE;
+    public long lastHordeDay = Long.MIN_VALUE, warnedDay = Long.MIN_VALUE, omenDay = Long.MIN_VALUE;
 
     /** posición -> estado original (el primero registrado gana). */
     public final LinkedHashMap<Long, Snap> blocks = new LinkedHashMap<>();
@@ -48,6 +48,7 @@ public final class HordaData extends SavedData {
         d.hordeNumber = t.getInt("number");
         if (t.contains("lastDay")) d.lastHordeDay = t.getLong("lastDay");
         if (t.contains("warnDay")) d.warnedDay = t.getLong("warnDay");
+        if (t.contains("omenDay")) d.omenDay = t.getLong("omenDay");
         var blockLookup = reg.lookupOrThrow(Registries.BLOCK);
         for (Tag x : t.getList("blocks", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) x;
@@ -70,6 +71,7 @@ public final class HordaData extends SavedData {
         t.putInt("number", hordeNumber);
         t.putLong("lastDay", lastHordeDay);
         t.putLong("warnDay", warnedDay);
+        t.putLong("omenDay", omenDay);
         ListTag bl = new ListTag();
         for (Map.Entry<Long, Snap> e : blocks.entrySet()) {
             CompoundTag c = new CompoundTag();

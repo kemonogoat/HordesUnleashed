@@ -21,7 +21,6 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -41,6 +40,18 @@ public final class HordaEvents {
 
     @SubscribeEvent
     public void onTick(ServerTickEvent.Post e) { HordeManager.tick(e.getServer()); }
+
+    /** Al entrar, el cliente con el mod recibe el ambiente actual (luna roja, cielo y niebla de la raid). */
+    @SubscribeEvent
+    public void onLogin(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) {
+        if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp && HordeManager.ow != null)
+            { HordaNet.sendSky(sp, HordeManager.skyNow()); HordaMusic.announce(sp); }
+    }
+
+    @SubscribeEvent
+    public void onLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e) {
+        HordaMusic.forget(e.getEntity().getUUID());
+    }
 
     @SubscribeEvent
     public void onCommands(RegisterCommandsEvent e) { HordaCommands.register(e.getDispatcher()); }
@@ -115,6 +126,25 @@ public final class HordaEvents {
             e.setCanceled(true);
     }
 
+    /** Las habilidades de armas que usa un mob (jugador falso) no dañan a otros mobs de la horda. */
+    @SubscribeEvent
+    public void onSkillHit(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) {
+        if (com.hordesunleashed.compat.WeaponSkills.isFake(e.getSource().getEntity()) && HordeMobs.isHorde(e.getEntity()))
+            e.setCanceled(true);
+    }
+
+    /**
+     * Golpe cuerpo a cuerpo de un mob de la horda: el arma de su mano aplica sus efectos al golpear (los de mods como
+     * Ender Cataclysm, Celestisynth, Mowzie's Mobs... los ponen en hurtEnemy, que la IA de los mobs nunca llama).
+     */
+    @SubscribeEvent
+    public void onMeleeHit(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post e) {
+        if (!(e.getSource().getEntity() instanceof Mob m) || e.getSource().getDirectEntity() != m || !HordeMobs.isHorde(m)) return;
+        var w = m.getMainHandItem();
+        if (w.isEmpty() || BuiltInRegistries.ITEM.getKey(w.getItem()).getNamespace().equals("minecraft")) return;
+        try { w.getItem().hurtEnemy(w, e.getEntity(), m); } catch (Exception ignored) {}   // algunas asumen un jugador
+    }
+
     /** Endermen etc. de la horda no agarran bloques; los creepers solo rompen durante la horda. */
     @SubscribeEvent
     public void onGrief(EntityMobGriefingEvent e) {
@@ -126,10 +156,5 @@ public final class HordaEvents {
     public void onSleep(CanPlayerSleepEvent e) {
         if (inOverworld(e.getLevel()) && HordeManager.blocksSleep())
             e.setProblem(Player.BedSleepingProblem.NOT_SAFE);
-    }
-
-    @SubscribeEvent
-    public void onChunkSent(ChunkWatchEvent.Sent e) {
-        SkyFx.onChunkSent(e.getPlayer(), e.getChunk(), e.getLevel());
     }
 }

@@ -11,6 +11,14 @@ public final class ClientHooks {
 
     public static void init(ModContainer container) {
         container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> HordeScreen.open(parent));
+        // ambiente de la raid en el cliente: niebla del color de la raid; se apaga al salir del mundo
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientSky::onFog);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientSky::onTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientMusic::onTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientMusic::onSelectMusic);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(SpawnGlow::onRender);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> ClientSky.reset());
     }
 
     public static void onData(CompoundTag t) {

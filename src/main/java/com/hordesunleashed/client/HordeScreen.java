@@ -34,6 +34,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -68,7 +69,7 @@ public final class HordeScreen extends Screen {
     private static final int BG = 0xB0101014, PANEL = 0x70000000, CARD = 0x88141418, FIELD = 0xC0000000,
             LINE = 0x40FFFFFF, HOVER = 0x30FFFFFF, TEXT = 0xFFE8E8E8, DIM = 0xFF9A9AA0, ACCENT = 0xFFE04848,
             GOOD = 0xFF5BD46B, BAD = 0xFFFF5A5A, BLUE = 0xFF7C8CFF, GREEN = 0xFF3E9E4C, ORANGE = 0xFFD08848,
-            WARN = 0xFFFFC83C;
+            WARN = 0xFFFFC83C, YELLOW = 0xFFE8C840;
     private static final String[] TABS = {"tab.active", "tab.editor", "tab.options"};
     private static final int ACTIVE = 0, EDITOR = 1, OPTIONS = 2;
     private static final int CH = 148, ROW = 20, CELL_W = 150, CELL_H = 24, BW = 58, PROW = 13, SLOTS_H = 50;
@@ -234,6 +235,13 @@ public final class HordeScreen extends Screen {
             rebuild();
             return;
         }
+        // canción recién subida: se pone en el campo que la pidió (antes de recargar nada, para que cuente como cambio)
+        if ("song_uploaded".equals(t.getString("msg")) && pendingSong != null) {
+            ListTag a = t.getList("args", Tag.TAG_STRING);
+            if (!a.isEmpty()) pendingSong.accept(a.getString(0));
+            pendingSong = null;
+        }
+        songs = sorted(t.getCompound("songs"));
         presets = sorted(t.getCompound("presets"));
         orchs = sorted(t.getCompound("orchs"));
         presetNorm.clear();
@@ -257,7 +265,7 @@ public final class HordeScreen extends Screen {
         if (pendingEdit != null && presets.containsKey(pendingEdit)) { openEditor(pendingEdit); pendingEdit = null; }
         else if (editing != null && !presets.containsKey(editing)) openEditor(null);
         else if (editing != null && !edDirty()) openEditor(editing);
-        if (orchName != null && !orchs.containsKey(orchName)) orchName = null;
+        if (orchName != null && !orchs.containsKey(orchName)) openOrch(null);
         else if (orchName != null && !draftDirty()) openOrch(orchName);
         String m = msg(t);
         if (!m.isEmpty()) setStatus(m, t.getBoolean("ok") ? GOOD : BAD);
@@ -305,8 +313,8 @@ public final class HordeScreen extends Screen {
     private HordaConfig hd() { return editing == null || edDoc == null ? doc : edDoc; }
 
     private String loadedName() {
-        String n = doc == null || doc.cargada.isBlank() ? tr("loaded.unnamed") : doc.cargada;
-        return doc != null && doc.orquesta ? n + " " + tr("loaded.orch_tag") : n;
+        if (doc == null || !doc.orquesta || doc.cargada.isBlank()) return tr("slot.none");
+        return doc.cargada + " " + tr(doc.cargadaRaid ? "loaded.raid_tag" : "loaded.orch_tag");
     }
 
     private String editingName() { return editing == null ? "★ " + (doc.cargada.isBlank() ? tr("loaded.unnamed") : doc.cargada) : editing; }
@@ -321,15 +329,64 @@ public final class HordeScreen extends Screen {
 
     private int dur() { return doc == null ? 6000 : doc.duracion(); }
 
-    private int segLen(Stage st) {
-        HordaConfig h = st.preset.isBlank() ? null : parsedPreset(presets, st.preset);
-        int last = st.to > 0 ? st.to : (h == null ? doc.oleadasEn(dur()) : h.oleadasEn(dur()));
-        return Math.max(1, last - st.from + 1);
+    /** Noche de la horda que se está creando: su inicio y su fin (el apocalipsis usa el fin global como referencia). */
+    private int draftDur() { return HordaConfig.span(draftIni, draftMega ? doc.finTick : draftFin); }
+
+    /** Noche de una horda guardada. */
+    private int orchDur(HordaConfig o) {
+        int ini = o.orqInicio >= 0 ? o.orqInicio : doc.inicioTick, fin = o.mega || o.orqFin < 0 ? doc.finTick : o.orqFin;
+        return HordaConfig.span(ini, fin);
     }
 
-    private int orchWaves(List<Stage> et) {
+    private HordaConfig raidOf(Stage st) {
+        HordaConfig h = st.preset.isBlank() ? null : parsedPreset(presets, st.preset);
+        return h == null ? doc : h;
+    }
+
+    /** Oleadas que tiene esa raid en una noche de "d" ticks (duración / su intervalo, redondeado). */
+    private int raidMax(Stage st, int d) { return st.preset.isBlank() || !presets.containsKey(st.preset) ? 0 : raidOf(st).oleadasEn(d); }
+
+    /** ¿El tramo pide oleadas que la raid no tiene? */
+    private boolean overMax(Stage st, int d) {
+        int max = raidMax(st, d);
+        return !st.isRest() && (st.from > max || (st.to > 0 && st.to > max));
+    }
+
+    /** ¿Algún tramo de la horda que se crea pide más oleadas de las que tiene su raid? (no se deja guardar) */
+    private boolean draftOver() {
+        int d = draftDur();
+        for (Stage st : draft) if (!st.isRest() && raidMax(st, d) > 0 && overMax(st, d)) return true;
+        return false;
+    }
+
+    private int segLen(Stage st, int d) {
+        if (st.isRest()) return 0;
+        int max = raidMax(st, d), last = st.to > 0 ? Math.min(st.to, max) : max;
+        return Math.max(0, last - st.from + 1);
+    }
+
+    private int orchWaves(List<Stage> et, int d) {
         int n = 0;
-        for (Stage s : et) n += segLen(s);
+        for (Stage s : et) n += segLen(s, d);
+        return n;
+    }
+
+    /** Mobs que salen en todo un tramo (de su oleada "from" a la "to", sin pasar de su máximo). */
+    private int segMobs(Stage st, int d) {
+        if (segLen(st, d) == 0) return 0;
+        int max = raidMax(st, d);
+        return raidOf(st).mobsTotales(d, st.from, st.to > 0 ? Math.min(st.to, max) : 0);
+    }
+
+    private int orchMobs(List<Stage> et, int d) {
+        int n = 0;
+        for (Stage s : et) n += segMobs(s, d);
+        return n;
+    }
+
+    private static int raids(List<Stage> et) {
+        int n = 0;
+        for (Stage s : et) if (!s.isRest()) n++;
         return n;
     }
 
@@ -378,7 +435,7 @@ public final class HordeScreen extends Screen {
         if (name != null && orchs.containsKey(name)) {
             HordaConfig o = parsedPreset(orchs, name);
             if (o != null) {
-                for (Stage s : o.etapas) draft.add(new Stage(s.from, s.to, s.preset));
+                for (Stage s : o.etapas) draft.add(s.copy());
                 draftMega = o.mega;
                 if (o.orqInicio >= 0) draftIni = o.orqInicio;
                 if (o.orqFin >= 0) draftFin = o.orqFin;
@@ -397,6 +454,7 @@ public final class HordeScreen extends Screen {
 
     /** Guarda la orquesta del creador (si es nueva, pide el nombre). */
     private void saveOrch(Runnable after) {
+        if (draftOver()) { setStatus(tr("orch.cant_save"), BAD); return; }
         if (orchName != null) {
             act("preset_save", "kind", O, "name", orchName, "toml", draftToml());
             draftSaved = draftToml();
@@ -436,7 +494,7 @@ public final class HordeScreen extends Screen {
 
     private void layout() {
         cx = 8;
-        cy = tab == EDITOR ? 60 : 40;
+        cy = tab == EDITOR ? 41 : 21;
         cw = width - 16;
         invY = height - 4 - (4 * 18 + 10);
         int bottom = tab == EDITOR && !local() ? invY - 4 : height - 40;
@@ -453,7 +511,10 @@ public final class HordeScreen extends Screen {
 
     private int[] leftClip() { return new int[]{cx, cy, pw(), ch - SLOTS_H - 4}; }
 
+    private final Map<Stage, EditBox[]> stageBoxes = new IdentityHashMap<>();
+
     private void rebuild() {
+        stageBoxes.clear();
         boolean keepSearch = blockSearch != null && blockSearch.isFocused();
         clearWidgets();
         layout();
@@ -521,32 +582,41 @@ public final class HordeScreen extends Screen {
             if (y < cy || y + 16 > cy + ch) continue;
             if (e.k == EK.OPT) {
                 Opt o = (Opt) e.o;
-                if (o.kind == Kind.BOOL) continue;
-                EditBox b = box(lx + lw - 182, y + 3, 176, o.get.get(), o.set);
+                if (o.kind == Kind.BOOL || o.kind == Kind.SONG) continue;
+                EditBox b = box(lx + lw - 182, y + 4, 176, o.get.get(), o.set);
                 if (o.kind == Kind.NUM) b.setFilter(HordeScreen::isNumber);
+            } else if (e.k == EK.STAGE && ((Stage) e.o).isRest()) {
+                Stage st = (Stage) e.o;
+                int[] fx = stageFields(lx);
+                EditBox a = box(fx[2] + 3, y + 4, 40, String.valueOf(st.rest), s -> {
+                    try { if (!s.isBlank()) st.rest = Math.max(20, Integer.parseInt(s.trim())); } catch (NumberFormatException ignored) {}
+                });
+                a.setMaxLength(6);
+                a.setFilter(v -> v.matches("[0-9]{0,6}"));
             } else if (e.k == EK.STAGE) {
                 Stage st = (Stage) e.o;
                 int[] fx = stageFields(lx);
-                EditBox a = box(fx[0] + 3, y + 3, 20, String.valueOf(st.from), s -> {
+                EditBox a = box(fx[0] + 3, y + 4, 20, String.valueOf(st.from), s -> {
                     try { if (!s.isBlank()) st.from = Math.max(1, Integer.parseInt(s.trim())); } catch (NumberFormatException ignored) {}
                 });
                 a.setMaxLength(3);
                 a.setFilter(v -> v.matches("[0-9]{0,3}"));
-                EditBox b = box(fx[1] + 3, y + 3, 20, st.to <= 0 ? "" : String.valueOf(st.to), s -> {
+                EditBox b = box(fx[1] + 3, y + 4, 20, st.to <= 0 ? "" : String.valueOf(st.to), s -> {
                     try { st.to = s.isBlank() ? 0 : Math.max(0, Integer.parseInt(s.trim())); } catch (NumberFormatException ignored) {}
                 });
                 b.setMaxLength(3);
                 b.setFilter(v -> v.matches("[0-9]{0,3}"));
+                stageBoxes.put(st, new EditBox[]{a, b});
             } else if (e.k == EK.TIMES) {
                 int[] tx = timeFields(lx);
-                box(tx[0] + 3, y + 3, 40, String.valueOf(draftIni), s -> {
+                box(tx[0] + 3, y + 4, 40, String.valueOf(draftIni), s -> {
                     try { if (!s.isBlank()) draftIni = Math.floorMod(Integer.parseInt(s.trim()), 24000); } catch (NumberFormatException ignored) {}
                 }).setFilter(v -> v.matches("[0-9]{0,5}"));
-                if (!draftMega) box(tx[1] + 3, y + 3, 40, String.valueOf(draftFin), s -> {
+                if (!draftMega) box(tx[1] + 3, y + 4, 40, String.valueOf(draftFin), s -> {
                     try { if (!s.isBlank()) draftFin = Math.floorMod(Integer.parseInt(s.trim()), 24000); } catch (NumberFormatException ignored) {}
                 }).setFilter(v -> v.matches("[0-9]{0,5}"));
             } else if (e.k == EK.SEARCH) {
-                blockSearch = box(lx + 6, y + 3, Math.min(300, lw - 12), blockQuery, s -> blockQuery = s);
+                blockSearch = box(lx + 6, y + 4, Math.min(300, lw - 12), blockQuery, s -> blockQuery = s);
                 if (keepSearch) { setFocused(blockSearch); blockSearch.setFocused(true); }
             }
         }
@@ -556,7 +626,7 @@ public final class HordeScreen extends Screen {
 
     private EditBox fieldIfVisible(int x, int y, int w, String value, Consumer<String> set) {
         if (y < cy || y + 14 > cy + ch) return new EditBox(font, 0, 0, 0, 0, Component.empty());
-        return box(x + 3, y + 3, w - 6, value, set);
+        return box(x + 3, y + 4, w - 6, value, set);
     }
 
     private EditBox box(int x, int y, int w, String value, Consumer<String> set) {
@@ -581,7 +651,8 @@ public final class HordeScreen extends Screen {
     private int rows(List<MobCfg> ms) { return (ms.size() + 1 + cols() - 1) / cols(); }
 
     private int cardX(int i, int cols, int w) {
-        int total = cols * w + (cols - 1) * 8;
+        int used = Math.max(1, Math.min(cols, hd().mobs.size() + 1));
+        int total = used * w + (used - 1) * 8;
         return cx + (cw - total) / 2 + (i % cols) * (w + 8);
     }
 
@@ -651,9 +722,6 @@ public final class HordeScreen extends Screen {
 
     private void drawFrame(GuiGraphics g, int mx, int my) {
         layout();
-        boolean d = mainDirty() || (editing != null && edDirty()) || draftDirty();
-        g.drawCenteredString(font, title.getString() + (d ? "  *" : ""), width / 2, 8, TEXT);
-        g.fill(width / 2 - 90, 19, width / 2 + 90, 20, ACCENT);
         if (state != State.READY) {
             String m = switch (state) {
                 case LOADING -> tr("loading");
@@ -671,12 +739,12 @@ public final class HordeScreen extends Screen {
         for (int i = 0; i < TABS.length; i++) {
             String lab = tr(TABS[i]);
             int w = font.width(lab) + 24;
-            boolean sel = i == tab, hov = in(mx, my, tx, 23, w, 14);
-            g.fill(tx, 23, tx + w, 37, sel ? 0xC0283060 : hov ? 0x80202840 : PANEL);
-            g.fill(tx, 36, tx + w, 37, sel ? BLUE : 0x607C8CFF);
-            g.drawCenteredString(font, lab, tx + w / 2, 26, sel ? TEXT : DIM);
+            boolean sel = i == tab, hov = in(mx, my, tx, 4, w, 14);
+            g.fill(tx, 4, tx + w, 18, sel ? 0xC0283060 : hov ? 0x80202840 : PANEL);
+            g.fill(tx, 17, tx + w, 18, sel ? BLUE : 0x607C8CFF);
+            g.drawCenteredString(font, lab, tx + w / 2, 7, sel ? TEXT : DIM);
             final int idx = i;
-            hit(tx, 23, w, 14, () -> { tab = idx; scroll = 0; renaming = null; ddItems = null; ctxMenu = false; rebuild(); }, null);
+            hit(tx, 4, w, 14, () -> { tab = idx; scroll = 0; renaming = null; ddItems = null; ctxMenu = false; rebuild(); }, null);
             tx += w + 3;
         }
         if (tab == EDITOR) drawEditorBar(g, mx, my);
@@ -780,10 +848,10 @@ public final class HordeScreen extends Screen {
     }
 
     private void drawEditorBar(GuiGraphics g, int mx, int my) {
-        int y = 42, x = cx;
+        int y = 23, x = cx;
         g.drawString(font, tr("editor.editing"), x + 2, y + 3, DIM, false);
         int lx = x + 6 + font.width(tr("editor.editing"));
-        int sw = Math.min(200, cw / 3);
+        int sw = Math.min(110, cw / 6);
         hordeSelector(g, mx, my, lx, y, sw);
         saveHordeButtons(g, mx, my, lx + sw + 6, y);
     }
@@ -800,7 +868,15 @@ public final class HordeScreen extends Screen {
                     pendingEdit = n;
                     act("preset_save", "kind", H, "name", n, "toml", hd().toToml());
                 }), null);
-        if (editing != null) g.drawString(font, tr("editor.not_loaded"), bx + 184, y + 3, DIM, false);
+        // cuántas oleadas salen (duración de la noche / intervalo, redondeado) y cuántos mobs en total
+        HordaConfig h = hd();
+        String info = tr("editor.info", h.oleadasEn(dur()), h.mobsTotales(dur(), 1, 0));
+        int ix = bx + 184;
+        g.fill(ix - 2, y, ix + font.width(info) + 6, y + 14, 0x60000000);
+        g.fill(ix - 2, y + 13, ix + font.width(info) + 6, y + 14, GREEN);
+        g.drawString(font, info, ix + 2, y + 3, 0xFF7FDC8A, false);
+        tip(mx, my, ix - 2, y, font.width(info) + 8, 14, List.of(trc("editor.info.tip1"), trc("editor.info.tip2", dur(), h.intervalo).withColor(DIM)));
+        if (editing != null) g.drawString(font, tr("editor.not_loaded"), ix + font.width(info) + 12, y + 3, DIM, false);
     }
 
     // ---------------------------------------------------------------- Editor (tarjetas)
@@ -819,10 +895,12 @@ public final class HordeScreen extends Screen {
     private void drawAddCard(GuiGraphics g, int mx, int my, int x, int y, int w, List<MobCfg> ms) {
         boolean hov = hovered(mx, my, x, y, w, CH);
         g.fill(x, y, x + w, y + CH, hov ? 0x50143018 : 0x30000000);
-        int c = hov ? GOOD : GREEN, mxc = x + w / 2, myc = y + CH / 2;
+        // cruz + texto como un bloque centrado (un poco por encima del centro de la tarjeta)
+        int c = hov ? GOOD : GREEN, mxc = x + w / 2, myc = y + CH / 2 - 18;
         g.fill(mxc - 14, myc - 3, mxc + 14, myc + 3, c);
         g.fill(mxc - 3, myc - 14, mxc + 3, myc + 14, c);
-        g.drawCenteredString(font, tr("add_mob"), mxc, myc + 20, hov ? TEXT : DIM);
+        String al = tr("add_mob");
+        g.drawString(font, al, mxc - font.width(al) / 2, myc + 22, hov ? TEXT : DIM, false);
         hit(x, y, w, CH, () -> {
             MobCfg m = new MobCfg();
             m.entidad = "minecraft:zombie";
@@ -890,10 +968,12 @@ public final class HordeScreen extends Screen {
         tip(mx, my, x + 4, y + 111, w - 20, 14, List.of(trc("ench.tip1"), trc("ench.tip2").withColor(DIM)));
         g.drawString(font, tr("weight"), x + 4, y + 132, 0xFF7FDC8A, false);
         field(g, x + 34, y + 129, w / 2 - 38);
-        tip(mx, my, x + 4, y + 129, w / 2 - 8, 14, List.of(trc("weight.tip1"), trc("weight.tip2").withColor(DIM)));
+        tip(mx, my, x + 4, y + 129, w / 2 - 8, 14, List.of(trc("weight.tip1"), trc("weight.tip2").withColor(0xFF7FDC8A),
+                trc("weight.tip3").withColor(DIM)));
         g.drawString(font, tr("evo"), x + w / 2 + 4, y + 132, 0xFF7FDC8A, false);
         field(g, x + w / 2 + 26, y + 129, w / 2 - 30);
-        tip(mx, my, x + w / 2 + 4, y + 129, w / 2 - 8, 14, List.of(trc("evo.tip1"), trc("evo.tip2").withColor(DIM)));
+        tip(mx, my, x + w / 2 + 4, y + 129, w / 2 - 8, 14, List.of(trc("evo.tip1"), trc("evo.tip2").withColor(0xFF7FDC8A),
+                trc("evo.tip3").withColor(DIM), trc("evo.tip4").withColor(DIM)));
     }
 
     private static String ns(String id) {
@@ -1087,7 +1167,7 @@ public final class HordeScreen extends Screen {
 
     // ---------------------------------------------------------------- Horda activa: listas (izquierda)
 
-    private int leftHeight() { return 22 + Math.max(1, presets.size()) * PROW + 10 + 22 + Math.max(1, orchs.size()) * PROW + 30; }
+    private int leftHeight() { return 22 + Math.max(1, presets.size()) * PROW + 10 + 22 + Math.max(1, orchs.size()) * PROW + 6; }
 
     private int presetRowY(String kind, String name) {
         int y0 = cy + 4 - pscroll;
@@ -1101,7 +1181,6 @@ public final class HordeScreen extends Screen {
         y = drawPresetList(g, mx, my, H, presets, selH, x, y, w);
         y += 10;
         y = drawPresetList(g, mx, my, O, orchs, selO, x, y, w);
-        g.drawString(font, font.plainSubstrByWidth(tr("presets.hint"), w), x + 2, y + 6, 0xFF6A6A72, false);
     }
 
     private int drawPresetList(GuiGraphics g, int mx, int my, String kind, Map<String, String> map, Set<String> sel, int x, int y, int w) {
@@ -1116,17 +1195,18 @@ public final class HordeScreen extends Screen {
         for (int i = 0; i < names.size(); i++) {
             String nm = names.get(i);
             boolean s = sel.contains(nm), hov = hovered(mx, my, x, y, w, PROW - 1);
-            boolean applied = (nm.equals(doc.cargada) && (H.equals(kind) != doc.orquesta)) || (O.equals(kind) && nm.equals(doc.apocNombre));
+            boolean applied = O.equals(kind) ? (doc.orquesta && !doc.cargadaRaid && nm.equals(doc.cargada)) || nm.equals(doc.apocNombre)
+                    : doc.orquesta && doc.cargadaRaid && nm.equals(doc.cargada);
             g.fill(x, y, x + w, y + PROW - 1, s ? 0x6028306A : hov ? HOVER : 0x30000000);
             if (s) g.fill(x, y, x + 2, y + PROW - 1, BLUE);
             HordaConfig p = parsedPreset(map, nm);
             String info = p == null ? "?" : H.equals(kind)
                     ? tr("presets.info", p.mobs.size(), p.oleadasEn(dur()))
-                    : (p.mega ? "☠ " : "") + tr(p.etapas.size() == 1 ? "presets.info_orch1" : "presets.info_orch", p.etapas.size(), orchWaves(p.etapas));
+                    : (p.mega ? "☠ " : "") + tr(raids(p.etapas) == 1 ? "presets.info_orch1" : "presets.info_orch", raids(p.etapas), orchWaves(p.etapas, orchDur(p)));
             String pre = applied ? "★ " : "";
             int avail = w - 14 - font.width(info) - font.width(pre);
             if (avail < 50 && p != null) {   // panel estrecho: solo "N oleadas" a la derecha
-                info = (p.mega ? "☠ " : "") + tr("presets.waves", H.equals(kind) ? p.oleadasEn(dur()) : orchWaves(p.etapas));
+                info = (p.mega ? "☠ " : "") + tr("presets.waves", H.equals(kind) ? p.oleadasEn(dur()) : orchWaves(p.etapas, orchDur(p)));
                 avail = w - 14 - font.width(info) - font.width(pre);
             }
             if (!(nm.equals(renaming) && kind.equals(renamingKind)))
@@ -1180,8 +1260,8 @@ public final class HordeScreen extends Screen {
 
     /** Lo marcado para Aplicar: exactamente una horda (individual u orquestada). */
     private String[] applyTarget() {
-        if (selH.size() == 1 && selO.isEmpty()) return new String[]{H, selH.iterator().next()};
         if (selO.size() == 1 && selH.isEmpty()) return new String[]{O, selO.iterator().next()};
+        if (selH.size() == 1 && selO.isEmpty()) return new String[]{H, selH.iterator().next()};
         return null;
     }
 
@@ -1248,11 +1328,11 @@ public final class HordeScreen extends Screen {
 
     // ---------------------------------------------------------------- opciones / creador de orquestas
 
-    private enum Kind { BOOL, NUM, TEXT, COLOR }
+    private enum Kind { BOOL, NUM, TEXT, COLOR, SONG }
 
     private record Opt(String id, Kind kind, Supplier<String> get, Consumer<String> set) {}
 
-    private enum EK { HEAD, SUB, NOTE, OPT, GRID, SEARCH, OBAR, TIMES, STAGE, ADD_STAGE, OTOTAL, HBAR, GSAVE, APOC }
+    private enum EK { HEAD, SUB, NOTE, OPT, GRID, SEARCH, OBAR, TIMES, THEAD, STAGE, ADD_STAGE, OTOTAL, HBAR, GSAVE, APOC, SEP }
 
     private record El(EK k, int y, int h, Object o) {}
 
@@ -1268,6 +1348,8 @@ public final class HordeScreen extends Screen {
 
     private static Opt t(String id, Supplier<String> g, Consumer<String> s) { return new Opt(id, Kind.TEXT, g, s); }
 
+    private static Opt song(String id, Supplier<String> g, Consumer<String> s) { return new Opt(id, Kind.SONG, g, s); }
+
     private static Opt col(String id, Supplier<Integer> g, Consumer<Integer> s) {
         return new Opt(id, Kind.COLOR, () -> String.format(Locale.ROOT, "#%06X", g.get() & 0xFFFFFF), v -> {
             try { s.accept(Integer.parseInt(v.trim().replace("#", ""), 16) & 0xFFFFFF); } catch (NumberFormatException ignored) {}
@@ -1282,18 +1364,35 @@ public final class HordeScreen extends Screen {
         });
     }
 
+    /** Secciones de Opciones plegadas (se recuerdan mientras el juego esté abierto). */
+    private static final Set<String> CLOSED = new java.util.HashSet<>();
+
     private List<El> elements() {
         HordaConfig c = doc, h = hd();
         List<El> out = new ArrayList<>();
         int[] y = {4};
-        Consumer<Opt> opt = o -> { out.add(new El(EK.OPT, y[0], ROW, o)); y[0] += ROW; };
-        Consumer<String> head = k -> { int gap = y[0] > 4 ? 10 : 0; out.add(new El(EK.HEAD, y[0] + gap, 18, k)); y[0] += 18 + gap; };
-        Consumer<String> sub = k -> { out.add(new El(EK.SUB, y[0] + 2, 14, k)); y[0] += 16; };
+        boolean[] hid = {false, false};   // [0] cabecera plegada, [1] subsección plegada
+        Consumer<Opt> opt = o -> { if (hid[0] || hid[1]) return; out.add(new El(EK.OPT, y[0], ROW, o)); y[0] += ROW; };
+        Consumer<String> head = k -> {
+            int gap = y[0] > 4 ? 10 : 0;
+            out.add(new El(EK.HEAD, y[0] + gap, 18, k));
+            y[0] += 18 + gap;
+            hid[0] = CLOSED.contains(k);
+            hid[1] = false;
+        };
+        Consumer<String> sub = k -> {
+            hid[1] = CLOSED.contains(k);
+            if (hid[0]) return;
+            out.add(new El(EK.SUB, y[0] + 2, 14, k));
+            y[0] += 16;
+        };
         if (tab == ACTIVE) {
             out.add(new El(EK.OBAR, y[0], ROW + 2, null));
             y[0] += ROW + 6;
             out.add(new El(EK.TIMES, y[0], ROW, null));
-            y[0] += ROW + 4;
+            y[0] += ROW + 6;
+            out.add(new El(EK.THEAD, y[0], ROW, null));
+            y[0] += ROW;
             for (Stage st : draft) { out.add(new El(EK.STAGE, y[0], ROW, st)); y[0] += ROW; }
             out.add(new El(EK.ADD_STAGE, y[0], ROW, null));
             y[0] += ROW + 2;
@@ -1308,9 +1407,10 @@ public final class HordeScreen extends Screen {
             opt.accept(n("mobs_inicio", () -> h.mobsInicio, v -> h.mobsInicio = Math.max(0, v.intValue())));
             opt.accept(n("mobs_final", () -> h.mobsFinal, v -> h.mobsFinal = Math.max(0, v.intValue())));
             opt.accept(n("maxspawn", () -> h.maxSpawn, v -> h.maxSpawn = Math.max(1, v.intValue())));
-            opt.accept(n("descanso", () -> h.descanso, v -> h.descanso = Math.max(0, v.intValue())));
             opt.accept(n("distancia", () -> h.distancia, v -> h.distancia = Math.max(16, v)));
             opt.accept(b("romper", () -> h.romper, v -> h.romper = v));
+            opt.accept(b("habilidades", () -> h.habilidades, v -> h.habilidades = v));
+            opt.accept(b("equipo_azar", () -> h.equipoAzar, v -> h.equipoAzar = v));
             sub.accept("sec.notices");
             opt.accept(b("oscurecer", () -> h.oscurecer, v -> h.oscurecer = v));
             opt.accept(t("aviso", () -> h.tituloAviso, v -> h.tituloAviso = v));
@@ -1322,9 +1422,20 @@ public final class HordeScreen extends Screen {
             opt.accept(t("victoria", () -> h.tituloVictoria, v -> h.tituloVictoria = v));
             opt.accept(t("snd_victoria", () -> h.sonidoVictoria, v -> h.sonidoVictoria = v));
             opt.accept(n("volumen", () -> h.volumen, v -> h.volumen = v.floatValue()));
+            sub.accept("sec.raid_ambient");
+            opt.accept(b("ambiente_raid", () -> h.ambienteRaid, v -> h.ambienteRaid = v));
+            opt.accept(col("luna", () -> h.lunaRaid, v -> h.lunaRaid = v));
+            opt.accept(col("cielo_raid", () -> h.cieloRaid, v -> h.cieloRaid = v));
+            opt.accept(col("niebla_raid", () -> h.nieblaRaid, v -> h.nieblaRaid = v));
+            opt.accept(col("estrellas_raid", () -> h.estrellasRaid, v -> h.estrellasRaid = v));
+            opt.accept(t("particulas_raid", () -> h.particulasRaid, v -> h.particulasRaid = v));
+            sub.accept("sec.raid_music");
+            opt.accept(song("musica", () -> h.musica, v -> h.musica = v));
+            hid[0] = hid[1] = false;
+            out.add(new El(EK.SEP, y[0] + 6, 22, null));   // separador grueso: arriba lo de esta raid, abajo lo global
+            y[0] += 30;
             head.accept("sec.global");
-            out.add(new El(EK.GSAVE, y[0], ROW, null));
-            y[0] += ROW + 2;
+            if (!hid[0]) { out.add(new El(EK.GSAVE, y[0], ROW, null)); y[0] += ROW + 2; }
             sub.accept("sec.horde");
             opt.accept(b("on", () -> c.activar, v -> c.activar = v));
             opt.accept(n("cada", () -> c.cadaDias, v -> c.cadaDias = Math.max(1, v.intValue())));
@@ -1333,29 +1444,25 @@ public final class HordeScreen extends Screen {
             opt.accept(n("fin", () -> c.finTick, v -> c.finTick = Math.floorMod(v.intValue(), 24000)));
             opt.accept(b("dormir", () -> c.dormir, v -> c.dormir = v));
             sub.accept("sec.apoc");
-            if (apocNames().isEmpty()) { out.add(new El(EK.NOTE, y[0], 14, "apoc.none")); y[0] += 16; }
+            if (hid[0] || hid[1]) { /* plegado */ }
+            else if (apocNames().isEmpty()) { out.add(new El(EK.NOTE, y[0], 14, "apoc.none")); y[0] += 16; }
             else {
                 out.add(new El(EK.APOC, y[0], ROW, null));
                 y[0] += ROW;
                 opt.accept(n("apoc_cada", () -> c.apocCada, v -> c.apocCada = Math.max(1, v.intValue())));
                 opt.accept(n("apoc_primer", () -> c.apocPrimer, v -> c.apocPrimer = Math.max(0, v.intValue())));
+                opt.accept(b("apoc_reunir", () -> c.apocReunir, v -> c.apocReunir = v));
+                opt.accept(song("apoc_musica", () -> c.apocCancion, v -> c.apocCancion = v));
             }
-            sub.accept("sec.ambient");
-            opt.accept(b("ambiente", () -> c.ambiente, v -> c.ambiente = v));
-            opt.accept(col("cielo", () -> c.cielo, v -> c.cielo = v));
-            opt.accept(col("niebla", () -> c.niebla, v -> c.niebla = v));
-            opt.accept(col("agua", () -> c.agua, v -> c.agua = v));
-            opt.accept(col("plantas", () -> c.plantas, v -> c.plantas = v));
-            opt.accept(t("particulas", () -> c.particulas, v -> c.particulas = v));
-            opt.accept(n("transicion", () -> c.transicion, v -> c.transicion = Math.max(1, v.intValue())));
-            opt.accept(n("pasos", () -> c.pasos, v -> c.pasos = Math.max(1, Math.min(50, v.intValue()))));
             sub.accept("sec.blocks");
             opt.accept(n("por_tick", () -> c.bloquesPorTick, v -> c.bloquesPorTick = Math.max(1, v.intValue())));
-            int gh = gridRows() * (CELL_H + 4) + 18;
-            out.add(new El(EK.GRID, y[0] + 2, gh, null));
-            y[0] += gh + 4;
-            out.add(new El(EK.SEARCH, y[0], ROW, null));
-            y[0] += ROW;
+            if (!hid[0] && !hid[1]) {
+                int gh = gridRows() * (CELL_H + 4) + 18;
+                out.add(new El(EK.GRID, y[0] + 2, gh, null));
+                y[0] += gh + 4;
+                out.add(new El(EK.SEARCH, y[0], ROW, null));
+                y[0] += ROW;
+            }
         }
         return out;
     }
@@ -1373,11 +1480,30 @@ public final class HordeScreen extends Screen {
             int y = cy + e.y - scroll;
             if (y + e.h < cy || y > cy + ch) continue;
             switch (e.k) {
-                case HEAD -> {
-                    g.drawString(font, tr((String) e.o), lx + 2, y + 4, BLUE, false);
-                    g.fill(lx, y + 15, lx + lw, y + 16, 0x607C8CFF);
+                case HEAD -> {   // banda de sección: verde = esta raid, azul = global
+                    boolean raid = "sec.per_horde".equals(e.o);
+                    int c = raid ? GOOD : BLUE;
+                    g.fill(lx, y, lx + lw, y + 16, raid ? 0x5020502A : 0x50202850);
+                    g.fill(lx, y, lx + 3, y + 16, c);
+                    boolean closed = CLOSED.contains((String) e.o);
+                    g.drawString(font, (closed ? "▶ " : "▼ ") + tr((String) e.o), lx + 8, y + 4, c, false);
+                    if (hovered(mx, my, lx, y, lw, 16)) g.fill(lx, y, lx + lw, y + 16, 0x18FFFFFF);
+                    hit(lx, y, lw, 16, () -> { if (!CLOSED.remove((String) e.o)) CLOSED.add((String) e.o); rebuild(); }, null);
+                    g.fill(lx, y + 15, lx + lw, y + 16, (c & 0x00FFFFFF) | 0x90000000);
                 }
-                case SUB -> g.drawString(font, tr((String) e.o), lx + 4, y + 3, 0xFFB8C0FF, false);
+                case SEP -> {
+                    g.fill(lx, y + 8, lx + lw, y + 10, 0xFF3A3A48);
+                    String t = tr("sec.sep");
+                    int tw = font.width(t) + 16, tx = lx + (lw - tw) / 2;
+                    g.fill(tx, y + 3, tx + tw, y + 15, 0xFF16161C);
+                    g.drawCenteredString(font, t, lx + lw / 2, y + 5, DIM);
+                }
+                case SUB -> {
+                    boolean closed = CLOSED.contains((String) e.o), hov = hovered(mx, my, lx, y, lw, 14);
+                    if (hov) g.fill(lx, y, lx + lw, y + 14, 0x18FFFFFF);
+                    g.drawString(font, (closed ? "▶ " : "▼ ") + tr((String) e.o), lx + 4, y + 3, hov ? TEXT : 0xFFB8C0FF, false);
+                    hit(lx, y, lw, 14, () -> { if (!CLOSED.remove((String) e.o)) CLOSED.add((String) e.o); rebuild(); }, null);
+                }
                 case NOTE -> g.drawString(font, font.plainSubstrByWidth(tr((String) e.o), lw - 8), lx + 4, y + 1, DIM, false);
                 case OPT -> drawOpt(g, mx, my, (Opt) e.o, lx, y, lw);
                 case GRID -> drawGrid(g, mx, my, lx, y, lw);
@@ -1388,7 +1514,7 @@ public final class HordeScreen extends Screen {
                 }
                 case HBAR -> {
                     g.drawString(font, tr("editor.editing"), lx + 4, y + 5, DIM, false);
-                    int sx = lx + 8 + font.width(tr("editor.editing")), sw = Math.min(180, lw / 3);
+                    int sx = lx + 8 + font.width(tr("editor.editing")), sw = Math.min(110, lw / 6);
                     hordeSelector(g, mx, my, sx, y + 2, sw);
                     saveHordeButtons(g, mx, my, sx + sw + 6, y + 2);
                 }
@@ -1411,16 +1537,19 @@ public final class HordeScreen extends Screen {
                     tip(mx, my, lx, y, lw, ROW, List.of(trc(draftMega ? "orch.times.apoc" : "orch.times")));
                 }
                 case APOC -> drawApocRow(g, mx, my, lx, y, lw);
+                case THEAD -> drawTableHead(g, mx, my, lx, y, lw);
                 case STAGE -> drawStage(g, mx, my, (Stage) e.o, lx, y, lw);
                 case ADD_STAGE -> {
                     g.fill(lx + 13, y, lx + 15, y + 6, 0xFF505060);
-                    button(g, lx + 30, y + 3, 140, 13, tr("timeline.add"), true, () -> {
+                    button(g, lx + 30, y + 3, 120, 13, tr("timeline.add"), true, () -> {
                         String p = presets.isEmpty() ? "" : presets.keySet().iterator().next();
                         draft.add(new Stage(1, 0, p));
                         rebuild();
                     }, null);
+                    button(g, lx + 154, y + 3, 120, 13, tr("timeline.add_rest"), true, () -> { draft.add(Stage.rest(1200)); rebuild(); }, null);
+                    tip(mx, my, lx + 154, y + 3, 120, 13, List.of(trc("timeline.rest.tip1"), trc("timeline.rest.tip2").withColor(DIM)));
                 }
-                case OTOTAL -> g.drawString(font, font.plainSubstrByWidth(tr("orch.total", orchWaves(draft)), lw - 34), lx + 30, y + 2, DIM, false);
+                case OTOTAL -> g.drawString(font, font.plainSubstrByWidth(tr("orch.total", orchWaves(draft, draftDur()), orchMobs(draft, draftDur())), lw - 34), lx + 30, y + 2, DIM, false);
             }
         }
     }
@@ -1465,8 +1594,16 @@ public final class HordeScreen extends Screen {
         g.fill(x + 4, by, x + 6, by + 21, GREEN);
         g.drawString(font, tr("slot.active"), x + 10, by + 2, DIM, false);
         String every = tr("slot.every", doc.cadaDias);
-        g.drawString(font, every, x + w - 8 - font.width(every), by + 2, DIM, false);
-        g.drawString(font, font.plainSubstrByWidth(loadedName(), w - 20), x + 10, by + 11, GOOD, false);
+        g.drawString(font, every, x + w - 24 - font.width(every), by + 2, DIM, false);
+        boolean act = doc.orquesta && !doc.cargada.isBlank();
+        g.drawString(font, font.plainSubstrByWidth(loadedName(), w - 30), x + 10, by + 11, act ? GOOD : DIM, false);
+        if (act) {
+            redButton(g, x + w - 19, by + 3, 13, 13, () -> {
+                doc.orquesta = false; doc.cargadaRaid = false; doc.etapas.clear(); doc.cargada = ""; doc.orqInicio = doc.orqFin = -1;
+                replaceDocOnData = true; act("apply", "toml", doc.toToml());
+            });
+            tip(mx, my, x + w - 19, by + 3, 13, 13, List.of(trc("slot.active_clear")));
+        }
         // apocalipsis
         by += 24;
         boolean has = !doc.apocNombre.isBlank();
@@ -1497,10 +1634,11 @@ public final class HordeScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth(nm, Math.max(20, sk - lx - 10 - font.width(star))) + star, lx + 2, y + 5,
                 orchName == null ? DIM : BLUE, false);
         button(g, bx, y + 2, 82, 14, tr("orch.new"), true, () -> switchOrch(null), null);
-        boolean dd = draftDirty();
-        button(g, bx + 86, y + 2, 82, 14, tr("orch.save"), !draft.isEmpty() && (dd || orchName == null), () -> saveOrch(null), null);
+        boolean dd = draftDirty(), over = draftOver();
+        button(g, bx + 86, y + 2, 82, 14, tr("orch.save"), !over && !draft.isEmpty() && (dd || orchName == null), () -> saveOrch(null), null);
+        if (over) tip(mx, my, bx + 86, y + 2, 168, 14, List.of(trc("orch.cant_save").withColor(BAD), trc("timeline.max2").withColor(DIM)));
         if (dd && !draft.isEmpty()) g.fill(bx + 86, y + 15, bx + 168, y + 16, ACCENT);
-        button(g, bx + 172, y + 2, 82, 14, tr("orch.save_as"), !draft.isEmpty(), () ->
+        button(g, bx + 172, y + 2, 82, 14, tr("orch.save_as"), !over && !draft.isEmpty(), () ->
                 askName(tr("name.orch"), freeName(orchs, orchName == null ? tr("base.orch") : orchName), n -> {
                     act("preset_save", "kind", O, "name", n, "toml", draftToml());
                     orchName = n;
@@ -1521,6 +1659,8 @@ public final class HordeScreen extends Screen {
             g.drawCenteredString(font, tr("false"), bx + 44, y + 5, v ? DIM : TEXT);
             g.drawCenteredString(font, tr("true"), bx + 132, y + 5, v ? TEXT : DIM);
             hit(bx, y + 2, 176, 14, () -> o.set.accept(String.valueOf(!v)), null);
+        } else if (o.kind == Kind.SONG) {
+            songPicker(g, mx, my, lx + lw - 185, y + 1, 182, o.get.get(), o.set);
         } else {
             field(g, lx + lw - 185, y + 1, 182);
             if (o.kind == Kind.COLOR) {
@@ -1601,29 +1741,69 @@ public final class HordeScreen extends Screen {
         layer = 0;
     }
 
-    private void node(GuiGraphics g, int lx, int y, boolean first, boolean last) {
-        g.fill(lx + 13, first ? y + 9 : y, lx + 15, last ? y + 10 : y + ROW, 0xFF505060);
-        g.fill(lx + 9, y + 5, lx + 19, y + 15, first ? GREEN : BLUE);
+    private void node(GuiGraphics g, int lx, int y, boolean first, int color) {
+        g.fill(lx + 13, first ? y + 9 : y, lx + 15, y + ROW, 0xFF505060);
+        g.fill(lx + 9, y + 5, lx + 19, y + 15, color);
         g.fill(lx + 11, y + 7, lx + 17, y + 13, 0xFF141418);
     }
 
-    /** Posición de las cajas "desde" y "hasta" de un tramo. */
+    /** Posición de las cajas "desde" y "a" de un tramo (y el inicio de la columna del intervalo). */
     private int[] stageFields(int lx) {
-        int hx = lx + 28 + 132;   // tras el selector de horda
+        int hx = lx + 28 + 112;   // tras el selector de raid
         int f1 = hx + font.width(tr("timeline.from")) + 4;
         int f2 = f1 + 30 + font.width(tr("timeline.to")) + 4;
         return new int[]{f1, f2, hx};
     }
 
-    /** Tramo: "[horda ▼]  desde la oleada [###]  hasta la oleada [###]  (n)  ▲ ▼ ✕". */
+    /** Columnas de la tabla de la línea de tiempo: raid | intervalo de oleadas | oleadas | mobs | mover/quitar. */
+    private int[] tableCols(int lx, int lw) {
+        int[] f = stageFields(lx);
+        int a = lx + 26, b = f[2] - 4, c = Math.max(f[1] + 30, f[2] + 104), d = c + 40, e = d + 40, end = lx + lw;
+        return new int[]{a, b, c, d, e, end};
+    }
+
+    private void tableLines(GuiGraphics g, int[] col, int y, int h, int color) {
+        for (int k = 0; k < col.length; k++) g.fill(col[k], y, col[k] + 1, y + h, color);
+    }
+
+    private void drawTableHead(GuiGraphics g, int mx, int my, int lx, int y, int lw) {
+        int[] col = tableCols(lx, lw);
+        g.fill(col[0], y + 2, col[5], y + ROW, 0xA0202840);
+        g.fill(col[0], y + 2, col[5], y + 3, BLUE);
+        g.fill(col[0], y + ROW - 1, col[5], y + ROW, 0x907C8CFF);
+        tableLines(g, col, y + 2, ROW - 2, 0x607C8CFF);
+        String[] t = {tr("table.raid"), tr("table.range"), tr("table.waves"), tr("table.mobs")};
+        for (int k = 0; k < 4; k++) g.drawCenteredString(font, font.plainSubstrByWidth(t[k], col[k + 1] - col[k] - 4), (col[k] + col[k + 1]) / 2, y + 7, 0xFFB8C0FF);
+        tip(mx, my, col[1], y + 2, col[2] - col[1], ROW - 2, List.of(trc("timeline.range.tip1"), trc("timeline.range.tip2").withColor(DIM)));
+    }
+
+    /** Fila de la tabla: "[raid ▼] | desde [###] a [###] | oleadas | mobs | ▲ ▼ ✕" o un descanso. */
     private void drawStage(GuiGraphics g, int mx, int my, Stage st, int lx, int y, int lw) {
         int i = draft.indexOf(st);
-        node(g, lx, y, i == 0, false);
-        int[] f = stageFields(lx);
+        node(g, lx, y, i == 0, st.isRest() ? YELLOW : i == 0 || i == draft.size() - 1 ? GREEN : BLUE);
+        int[] f = stageFields(lx), col = tableCols(lx, lw);
+        int d = draftDur();
+        g.fill(col[0], y, col[5], y + ROW, st.isRest() ? 0x40302010 : (i % 2 == 0 ? 0x30000000 : 0x18FFFFFF));
+        g.fill(col[0], y + ROW - 1, col[5], y + ROW, 0x30FFFFFF);
+        tableLines(g, col, y, ROW, 0x40FFFFFF);
+        int ax = col[4] + 4;
+        button(g, ax, y + 2, 13, 14, "▲", i > 0, () -> { draft.add(i - 1, draft.remove(i)); rebuild(); }, null);
+        button(g, ax + 15, y + 2, 13, 14, "▼", i < draft.size() - 1, () -> { draft.add(i + 1, draft.remove(i)); rebuild(); }, null);
+        redButton(g, ax + 31, y + 2, 14, 14, () -> { draft.remove(st); rebuild(); });
+        if (st.isRest()) {   // descanso: más tiempo de preparación antes de la raid siguiente
+            g.drawString(font, "☕ " + tr("timeline.rest"), col[0] + 6, y + 6, YELLOW, false);
+            field(g, f[2], y + 1, 46);
+            g.drawString(font, tr("timeline.rest.unit"), f[2] + 50, y + 6, DIM, false);
+            g.drawCenteredString(font, "—", (col[2] + col[3]) / 2, y + 6, DIM);
+            g.drawCenteredString(font, "—", (col[3] + col[4]) / 2, y + 6, DIM);
+            tip(mx, my, col[0], y, col[2] - col[0], ROW, List.of(trc("timeline.rest.tip1"), trc("timeline.rest.tip2").withColor(DIM)));
+            return;
+        }
         boolean missing = !st.preset.isBlank() && !presets.containsKey(st.preset);
         String lab = st.preset.isBlank() ? tr("timeline.pick") : st.preset;
-        int bx = lx + 28;
-        button(g, bx, y + 2, 128, 14, (missing ? "    " : "") + lab + "  ▼", true, () -> {
+        g.drawString(font, "⚔", col[0] + 5, y + 6, 0xFFD8DCE8, false);   // espadas cruzadas: es una raid
+        int bx = col[0] + 16;
+        button(g, bx, y + 2, col[1] - col[0] - 19, 14, (missing ? "    " : "") + lab + "  ▼", true, () -> {
             List<String> items = new ArrayList<>(presets.keySet());
             List<Integer> cols = new ArrayList<>();
             for (String n : items) cols.add(n.equals(st.preset) ? BLUE : TEXT);
@@ -1633,16 +1813,21 @@ public final class HordeScreen extends Screen {
         }, null);
         if (missing) drawWarn(g, bx + 4, y + 5);
         g.drawString(font, tr("timeline.from"), f[2], y + 6, TEXT, false);
+        // no se pueden pedir más oleadas de las que tiene la raid con su intervalo en esta noche: en rojo
+        int max = raidMax(st, d);
+        boolean badFrom = st.from > max, badTo = st.to > 0 && st.to > max;
         field(g, f[0], y + 1, 26);
+        if (badFrom) g.fill(f[0], y + 13, f[0] + 26, y + 15, BAD);
         g.drawString(font, tr("timeline.to"), f[0] + 30, y + 6, TEXT, false);
         field(g, f[1], y + 1, 26);
-        if (st.to <= 0) g.drawString(font, "∞", f[1] + 4, y + 4, 0xFF66666C, false);
-        String cnt = tr("timeline.count", segLen(st));
-        g.drawString(font, cnt, f[1] + 30, y + 6, DIM, false);
-        int ax = Math.max(f[1] + 34 + font.width(cnt), lx + lw - 48);
-        button(g, ax, y + 2, 13, 14, "▲", i > 0, () -> { draft.add(i - 1, draft.remove(i)); rebuild(); }, null);
-        button(g, ax + 15, y + 2, 13, 14, "▼", i < draft.size() - 1, () -> { draft.add(i + 1, draft.remove(i)); rebuild(); }, null);
-        redButton(g, ax + 31, y + 2, 14, 14, () -> { draft.remove(st); rebuild(); });
+        if (badTo) g.fill(f[1], y + 13, f[1] + 26, y + 15, BAD);
+        EditBox[] bxs = stageBoxes.get(st);
+        if (bxs != null) { bxs[0].setTextColor(badFrom ? BAD : TEXT); bxs[1].setTextColor(badTo ? BAD : TEXT); }
+        if (st.to <= 0) g.drawString(font, "∞", f[1] + 4, y + 5, 0xFF66666C, false);
+        if (badFrom || badTo)
+            tip(mx, my, f[2], y, col[2] - f[2], ROW, List.of(trc("timeline.max", max).withColor(BAD), trc("timeline.max2").withColor(DIM)));
+        g.drawCenteredString(font, String.valueOf(segLen(st, d)), (col[2] + col[3]) / 2, y + 6, badFrom || badTo ? BAD : TEXT);
+        g.drawCenteredString(font, String.valueOf(segMobs(st, d)), (col[3] + col[4]) / 2, y + 6, 0xFF7FDC8A);
         if (missing) tip(mx, my, bx, y + 2, 128, 14, List.of(trc("timeline.missing").withColor(WARN)));
     }
 
@@ -1816,6 +2001,68 @@ public final class HordeScreen extends Screen {
         for (int r = 0; r < 8; r++) g.fill(x + 4 - r / 2, y + r, x + 5 + r / 2, y + r + 1, WARN);
         g.fill(x + 4, y + 2, x + 5, y + 5, 0xFF201A00);
         g.fill(x + 4, y + 6, x + 5, y + 7, 0xFF201A00);
+    }
+
+    // ---------------------------------------------------------------- canciones
+
+    private Map<String, String> songs = new LinkedHashMap<>();
+    /** campo que espera la canción que se está subiendo */
+    private Consumer<String> pendingSong;
+    /** selector bajo el ratón (o el último usado): ahí van los archivos que se sueltan en la ventana */
+    private Consumer<String> dropTarget;
+
+    /** Campo de canción: nombre, botón para elegir (gestor de archivos o soltar el archivo) y quitar. */
+    private void songPicker(GuiGraphics g, int mx, int my, int x, int y, int w, String cur, Consumer<String> set) {
+        boolean has = cur != null && !cur.isBlank();
+        int bw = 54, fw = w - bw - (has ? 18 : 2);
+        field(g, x, y, fw);
+        String label = has ? "♪ " + cur : tr("song.none");
+        int col = !has ? DIM : songs.containsKey(cur) ? TEXT : WARN;
+        g.drawString(font, font.plainSubstrByWidth(label, fw - 6), x + 4, y + 3, col, false);
+        boolean busy = pendingSong != null && ClientMusic.uploading() > 0;
+        button(g, x + fw + 2, y, bw, 14, busy ? tr("song.uploading_short") : tr("song.pick"), !busy && !local(), () -> pickSong(set), null);
+        if (has) redButton(g, x + w - 14, y, 14, 14, () -> set.accept(""));
+        if (hovered(mx, my, x, y, w, 14)) {
+            dropTarget = set;
+            tip(mx, my, x, y, w, 14, has && !songs.containsKey(cur) ? List.of(trc("song.missing").withColor(WARN), trc("song.tip"))
+                    : List.of(trc("song.tip")));
+        }
+    }
+
+    /** Abre el gestor de archivos del sistema (en otro hilo para no congelar el juego). */
+    private void pickSong(Consumer<String> set) {
+        dropTarget = set;
+        Thread th = new Thread(() -> {
+            String path;
+            try (org.lwjgl.system.MemoryStack st = org.lwjgl.system.MemoryStack.stackPush()) {
+                org.lwjgl.PointerBuffer f = st.mallocPointer(1);
+                f.put(st.UTF8("*.ogg")).flip();
+                path = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(tr("song.dialog"), null, f, "Ogg Vorbis (*.ogg)", false);
+            } catch (Throwable e) {
+                path = null;
+                minecraft.execute(() -> setStatus(tr("song.err.dialog"), BAD));
+            }
+            if (path != null) {
+                java.nio.file.Path p = java.nio.file.Path.of(path);
+                minecraft.execute(() -> uploadSong(p, set));
+            }
+        }, "Hordes Unleashed file dialog");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    private void uploadSong(java.nio.file.Path p, Consumer<String> set) {
+        if (local()) { setStatus(tr("song.err.local"), BAD); return; }
+        String err = ClientMusic.upload(p, e -> {});
+        if (err != null) { setStatus(tr("song.err." + err), BAD); return; }
+        pendingSong = set;
+        setStatus(tr("song.uploading", p.getFileName().toString()), TEXT);
+    }
+
+    @Override
+    public void onFilesDrop(List<java.nio.file.Path> files) {
+        if (dropTarget == null || files.isEmpty()) { setStatus(tr("song.drop_where"), BAD); return; }
+        uploadSong(files.get(0), dropTarget);
     }
 
     private void field(GuiGraphics g, int x, int y, int w) {

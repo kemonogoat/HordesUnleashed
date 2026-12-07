@@ -46,15 +46,16 @@ import java.util.Set;
 /** Spawn y la IA de la horda, todo en el servidor y escalonado cada 10 ticks. */
 public final class HordeMobs {
     public static final String TAG = "horda_mob";
-    private static final String RANGED = "horda_ranged";
+    private static final String RANGED = "horda_ranged", OWNER = "horda_owner", WAVE = "horda_wave", SKILLS = "horda_skills";
 
     static final Set<Mob> ALIVE = new HashSet<>();
     /** mobs con un arma de TACZ en la mano (disparan cada tick que pueden) */
     private static final Set<Mob> GUNNERS = new HashSet<>();
     private static final Map<Integer, State> STATE = new HashMap<>();
 
-    private static final class State {
-        long nextSwap, nextLeap, nextShot;
+    public static final class State {
+        long nextSwap, nextLeap;
+        public long nextShot, nextSkill;
         Vec3 lastPos;
         BlockPos digPos;
         int digProgress;
@@ -76,6 +77,13 @@ public final class HordeMobs {
 
     public static int alive() { return ALIVE.size(); }
 
+    /** Jugador al que le tocó este mob (para repartir el maxspawn entre jugadores). */
+    @Nullable
+    public static java.util.UUID owner(Mob m) {
+        CompoundTag pd = m.getPersistentData();
+        return pd.hasUUID(OWNER) ? pd.getUUID(OWNER) : null;
+    }
+
     public static void clear() {
         ALIVE.clear();
         GUNNERS.clear();
@@ -85,7 +93,8 @@ public final class HordeMobs {
     // ===================== SPAWN =====================
 
     /** Crea el mob de la horda en "pos" (ya elegida y anunciada con las partículas de almas). */
-    public static boolean spawnAt(ServerLevel l, HordaConfig.MobCfg cfg, LivingEntity target, Vec3 pos, RandomSource r) {
+    public static boolean spawnAt(ServerLevel l, HordaConfig.MobCfg cfg, LivingEntity target, Vec3 pos, RandomSource r,
+                                  java.util.UUID owner, int wave, boolean skills, boolean gear) {
         Optional<EntityType<?>> type = EntityType.byString(cfg.entidad.trim());
         if (type.isEmpty()) { HordeEquip.warn("entidad " + cfg.entidad); return false; }
         Entity e = type.get().create(l);
@@ -94,12 +103,16 @@ public final class HordeMobs {
         if (!l.noCollision(e)) { e.discard(); return false; }
 
         e.getPersistentData().putBoolean(TAG, true);
+        e.getPersistentData().putUUID(OWNER, owner);
+        e.getPersistentData().putInt(WAVE, wave);
+        if (skills) e.getPersistentData().putBoolean(SKILLS, true);
         // ScorchedGuns da armas al azar a los mobs que aparecen: los de la horda ya traen su equipo.
         // Si les pones un arma suya en la mano, igual la disparan (ScorchedGuns lo detecta al equiparla).
         e.getPersistentData().putBoolean("scguns:GunnerChecked", true);
         if (e instanceof Mob m) {
             m.finalizeSpawn(l, l.getCurrentDifficultyAt(m.blockPosition()), MobSpawnType.EVENT, null);
             HordeEquip.equip(l, m, cfg);
+            if (gear) HordeEquip.randomGear(l, m, r);
             m.setPersistenceRequired();
             m.setCanPickUpLoot(false);
             if (m instanceof Zombie z) z.setCanBreakDoors(false);   // las puertas se rompen con el sistema propio
@@ -108,7 +121,23 @@ public final class HordeMobs {
             enrage(m, target);
         }
         if (e instanceof LivingEntity le) HordeEquip.effects(le, cfg);
+        if (e instanceof LivingEntity le && HordeManager.apocNow()) apocBuff(le);
         return l.addFreshEntity(e);
+    }
+
+    private static final net.minecraft.resources.ResourceLocation APOC_HP =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("hordesunleashed", "apocalypse_health");
+
+    /** Apocalipsis: todos los mobs con Resistencia I, Velocidad I y el doble de vida. */
+    static void apocBuff(LivingEntity le) {
+        le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 0, true, false));
+        le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, -1, 0, true, false));
+        AttributeInstance hp = le.getAttribute(Attributes.MAX_HEALTH);
+        if (hp != null && !hp.hasModifier(APOC_HP)) {
+            hp.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(APOC_HP, 1.0,
+                    net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            le.setHealth(le.getMaxHealth());
+        }
     }
 
     /** Todos los mobs de la horda van enfurecidos contra el jugador (también los neutrales: endermen, piglins, lobos...). */
@@ -124,8 +153,13 @@ public final class HordeMobs {
     /** Punto en la superficie, repartido alrededor del jugador a la distancia de la horda. */
     @Nullable
     static Vec3 findPos(ServerLevel l, Player p, double dist, RandomSource r) {
+        // los mobs solo se mueven en los chunks que el servidor simula: con "distancia de simulación" baja
+        // (p. ej. 5 chunks) aparecer a 75 bloques los dejaría congelados, así que se acerca la distancia
+        int sim = l.getServer().getPlayerList().getSimulationDistance();
+        double maxD = Math.max(16, (sim - 2) * 16 - 4);
+        dist = Math.min(dist, maxD);
         for (int a = 0; a < 16; a++) {
-            double d = Math.max(16, dist - (a / 4) * 15.0) * (0.9 + r.nextDouble() * 0.2);
+            double d = Math.max(12, dist - (a / 4) * 10.0) * (0.85 + r.nextDouble() * 0.15);
             double ang = r.nextDouble() * Math.PI * 2;
             int x = Mth.floor(p.getX() + Math.cos(ang) * d);
             int z = Mth.floor(p.getZ() + Math.sin(ang) * d);
@@ -197,6 +231,7 @@ public final class HordeMobs {
         if (dist > 3 && (m.getNavigation().isDone() || dist > 24)) m.getNavigation().moveTo(tgt, 1.0);
 
         guns(l, m, st, tgt, dist, now);
+        if (m.getPersistentData().getBoolean(SKILLS)) com.hordesunleashed.compat.WeaponSkills.tryUse(l, m, tgt, dist, now, st);
         if (m instanceof AbstractSkeleton || m instanceof Piglin) weaponSwap(l, m, st, dist, now);
         if ((m instanceof Spider || m instanceof AbstractSkeleton) && dist >= 4 && dist <= 12) leap(l, m, st, tgt, now);
         if (m instanceof Zombie) dig(l, m, st, tgt, dist);
@@ -215,6 +250,7 @@ public final class HordeMobs {
         }
         GUNNERS.remove(m);
         ItemStack w = m.getMainHandItem();
+        if (com.hordesunleashed.compat.ModWeapons.use(l, m, w, tgt, dist, now, st)) return;   // armas pesadas y arrojadizas
         if (!(w.getItem() instanceof ProjectileWeaponItem)) return;
         boolean vanilla = (m instanceof AbstractSkeleton && w.getItem() instanceof net.minecraft.world.item.BowItem)
                 || (m instanceof net.minecraft.world.entity.monster.CrossbowAttackMob && w.getItem() instanceof net.minecraft.world.item.CrossbowItem);
@@ -229,10 +265,16 @@ public final class HordeMobs {
         st.nextShot = now + 30;
     }
 
-    /** Los últimos 5 mobs vivos de la horda brillan (para no perderlos de vista). */
+    /** En cada oleada, cuando le quedan 5 mobs o menos (y ya salieron todos), esos brillan para no perderlos de vista. */
     private static void glowLast() {
-        boolean want = ALIVE.size() <= 5 && HordeManager.queued() == 0;
-        for (Mob m : ALIVE) if (m.hasGlowingTag() != want) m.setGlowingTag(want);
+        Map<Integer, Integer> left = new HashMap<>();
+        for (Mob m : ALIVE) left.merge(m.getPersistentData().getInt(WAVE), 1, Integer::sum);
+        Map<Integer, Boolean> want = new HashMap<>();
+        for (var e : left.entrySet()) want.put(e.getKey(), e.getValue() <= 5 && HordeManager.queuedFor(e.getKey()) == 0);
+        for (Mob m : ALIVE) {
+            boolean w = want.getOrDefault(m.getPersistentData().getInt(WAVE), false);
+            if (m.hasGlowingTag() != w) m.setGlowingTag(w);
+        }
     }
 
     /** Esqueletos y piglins: arco/ballesta de lejos, cuerpo a cuerpo de cerca. */

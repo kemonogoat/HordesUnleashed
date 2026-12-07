@@ -1,0 +1,8 @@
+# Horda orquestada de Hordes Unleashed (ejemplo): "desde-hasta:raid" en orden, con un descanso antes del asalto final.
+# Va desde el anochecer (13000) hasta que sale el sol (23000).
+[orquesta]
+on = true
+apocalipsis = false
+inicio = 13000
+fin = 23000
+etapas = ["1-4:Los Caídos", "3-6:La Plaga", "descanso:600", "6-10:Asalto Illager"]

@@ -12,8 +12,6 @@ public final class HordaMod {
 
     public HordaMod(IEventBus modBus, ModContainer container) {
         HordaConfig.load();
-        SkyFx.writePack();
-        modBus.addListener(SkyFx::onAddPacks);
         modBus.addListener(HordaNet::register);
         NeoForge.EVENT_BUS.register(new HordaEvents());
         // editor de la horda (Mods -> Hordes Unleashed -> Config / Mod Menu). Solo se carga en el cliente.

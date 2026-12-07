@@ -5,7 +5,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-/** /horda iniciar | apocalipsis | detener | oleada | info  (nivel OP 2). La horda se edita desde el juego: Mods > Hordes Unleashed > Config. */
+/** /horda iniciar | siguiente | apocalipsis | detener | oleada | info  (nivel OP 2). La horda se edita desde el juego: Mods > Hordes Unleashed > Config. */
 public final class HordaCommands {
     private HordaCommands() {}
 
@@ -16,10 +16,18 @@ public final class HordaCommands {
                     HordeManager.forceStart();
                     return ok(c.getSource(), "Horda iniciada.");
                 }))
+                .then(Commands.literal("siguiente").executes(c -> {
+                    if (HordeManager.data.active) return fail(c.getSource(), "Ya hay una horda activa.");
+                    String what = HordeManager.startNext();
+                    if (what == null) return fail(c.getSource(), "No hay ninguna horda programada (aplica una en Evento activo).");
+                    return ok(c.getSource(), "Prueba: " + what + " empieza ya. El calendario no cambia.");
+                }))
                 .then(Commands.literal("apocalipsis").executes(c -> {
                     if (HordeManager.data.active) return fail(c.getSource(), "Ya hay una horda activa.");
-                    return HordeManager.forceStart(true) ? ok(c.getSource(), "Apocalipsis iniciado.")
-                            : fail(c.getSource(), "No hay ningún apocalipsis aplicado.");
+                    if (HordeManager.apocPending()) return fail(c.getSource(), "El apocalipsis ya está en camino.");
+                    if (!HordeManager.forceStart(true)) return fail(c.getSource(), "No hay ningún apocalipsis aplicado.");
+                    return ok(c.getSource(), HordaConfig.C.apocReunir
+                            ? "Apocalipsis en 1 minuto: luego se reúne a todos los jugadores." : "Apocalipsis iniciado.");
                 }))
                 .then(Commands.literal("detener").executes(c -> {
                     if (!HordeManager.data.active) return fail(c.getSource(), "No hay horda activa.");

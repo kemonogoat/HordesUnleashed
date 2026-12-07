@@ -4,9 +4,15 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="hordesunleashed"
-version="2.3.0"
+version="2.8.1"
 displayName="Hordes Unleashed"
-description="Hordas de mobs configurables, en tiempo del servidor. Editor en el juego para operadores (Mods -> Config). Opcional en el cliente."
+logoFile="hordesunleashed_logo.png"
+logoBlur=false
+authors="Ender, Alined, Claude"
+description='''Hordas de mobs configurables en tiempo del servidor, con editor en el juego para operadores (Mods -> Config).
+En el cliente es opcional: sin el mod se puede entrar, pero no se ve el ambiente de las raids (luna, cielo, niebla, estrellas, rayos), ni el brillo de aparición, ni suena la música.
+
+Autores: Ender, Alined y Claude.'''
 
 [[dependencies.hordesunleashed]]
 modId="neoforge"
@@ -21,3 +27,6 @@ type="required"
 versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
+
+[[mixins]]
+config="hordesunleashed.mixins.json"

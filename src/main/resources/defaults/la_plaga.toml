@@ -1,0 +1,66 @@
+# Hordes Unleashed - raid de ejemplo: La Plaga (arañas, creepers y brujas bajo una luna enferma). Dificultad alta.
+
+[oleadas]
+intervalo   = 700
+mobs_inicio = 14
+mobs_final  = 38
+maxspawn    = 120
+distancia   = 55
+habilidades = true
+equipo_azar = true   # armas y armaduras al azar de todos los mods, con encantamientos al azar
+
+[misc]
+romper   = true
+oscurecer  = true
+aviso        = "¡LA PLAGA SE EXTIENDE!"
+color        = "#9CFF3A"
+segundos     = 10
+bossbar      = "LA PLAGA"
+snd_inicio   = ["minecraft:event.raid.horn", "minecraft:entity.spider.ambient"]
+snd_oleada   = "minecraft:entity.witch.celebrate"
+victoria     = "¡LA PLAGA HA SIDO PURGADA!"
+snd_victoria = "minecraft:ui.toast.challenge_complete"
+volumen      = 1
+
+[raid_ambiente]
+on = true
+luna = "#B4FF50"
+cielo = "#1E3A0A"
+niebla = "#203A10"
+estrellas = "#9CFF6A"
+particulas = "minecraft:warped_spore"
+musica = ""
+
+# Araña veloz
+[mob]
+entidad = "minecraft:spider"
+efectos = ["minecraft:speed I"]
+peso    = 35
+evo     = -1
+
+# Araña de cueva (veneno)
+[mob]
+entidad = "minecraft:cave_spider"
+peso    = 20
+evo     = 1
+
+# Creeper (rompe bloques; todo se regenera al acabar)
+[mob]
+entidad = "minecraft:creeper"
+peso    = 15
+evo     = 1
+
+# Bruja: pociones de daño y veneno, cada vez más
+[mob]
+entidad = "minecraft:witch"
+peso    = 6
+evo     = 1.5
+
+# Zombi apestado: lento pero muy resistente
+[mob]
+entidad   = "minecraft:zombie"
+armadura  = ["minecraft:leather_helmet", "minecraft:leather_chestplate", "minecraft:leather_leggings", "minecraft:leather_boots"]
+encantamientos = "protection:III"
+efectos   = ["minecraft:resistance I", "minecraft:slowness I"]
+peso      = 15
+evo       = 0

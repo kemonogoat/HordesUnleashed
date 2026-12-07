@@ -1,0 +1,76 @@
+# Hordes Unleashed - raid de ejemplo: Los Caídos (no-muertos blindados). Dificultad media-alta.
+
+[oleadas]
+intervalo   = 600   # 30 s -> unas 8 oleadas en una noche de horda
+mobs_inicio = 18
+mobs_final  = 45
+maxspawn    = 140
+distancia   = 60
+habilidades = true
+equipo_azar = true   # armas y armaduras al azar de todos los mods, con encantamientos al azar
+
+[misc]
+romper   = true
+oscurecer  = true
+aviso        = "¡LOS CAÍDOS SE LEVANTAN!"
+color        = "#FF2A1A"
+segundos     = 10
+bossbar      = "LOS CAÍDOS"
+snd_inicio   = ["minecraft:event.raid.horn", "minecraft:entity.wither.spawn"]
+snd_oleada   = "minecraft:entity.zombie_villager.cure"
+victoria     = "¡LOS CAÍDOS VUELVEN A LA TIERRA!"
+snd_victoria = "minecraft:ui.toast.challenge_complete"
+volumen      = 1
+
+[raid_ambiente]
+on = true
+luna = "#FF2A1A"
+cielo = "#8B0000"
+niebla = "#5A0000"
+estrellas = "#FF4A3A"
+particulas = "minecraft:crimson_spore"
+musica = ""
+
+# Zombi con media armadura de hierro (sale menos al final)
+[mob]
+entidad   = "minecraft:zombie"
+armadura  = ["minecraft:iron_helmet", "minecraft:chainmail_chestplate", "", "minecraft:iron_boots"]
+arma      = "minecraft:iron_sword"
+encantamientos = "sharpness:I, protection:I"
+peso      = 40
+evo       = -2
+
+# Zombi del desierto: no arde al sol
+[mob]
+entidad = "minecraft:husk"
+arma    = "minecraft:stone_axe"
+efectos = ["minecraft:speed I"]
+peso    = 20
+evo     = 1
+
+# Esqueleto arquero
+[mob]
+entidad = "minecraft:skeleton"
+arma    = "minecraft:bow"
+armadura = ["minecraft:chainmail_helmet", "", "", ""]
+encantamientos = "power:II"
+peso    = 25
+evo     = 0.5
+
+# Esqueleto glacial: flechas de lentitud
+[mob]
+entidad = "minecraft:stray"
+arma    = "minecraft:bow"
+encantamientos = "power:I, punch:I"
+peso    = 8
+evo     = 2
+
+# Caballero caído: zombi con armadura de diamante, aparece en las últimas oleadas
+[mob]
+entidad   = "minecraft:zombie"
+armadura  = ["minecraft:diamond_helmet", "minecraft:diamond_chestplate", "minecraft:iron_leggings", "minecraft:diamond_boots"]
+arma      = "minecraft:diamond_sword"
+encantamientos = "sharpness:II, protection:II"
+efectos   = ["minecraft:resistance I"]
+peso      = 0
+evo       = 2

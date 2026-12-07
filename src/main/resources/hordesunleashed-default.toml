@@ -8,25 +8,23 @@
 #   Todo lo que rompan se regenera idéntico al terminar la horda.
 #   Se puede editar aquí o en el juego (solo operadores): Mods -> Hordes Unleashed -> Config.
 #   Si editas este archivo con el servidor abierto, se recarga solo (también la horda activa).
-#   (los colores de [ambiente] y "pasos" necesitan reiniciar)
 # =====================================================
 
 [horda]
 on         = true
-cada       = 10      # cada cuántos días hay horda
-primer     = 10      # día de la primera horda
+cada       = 7       # cada cuántos días hay horda
+primer     = 0       # día de la primera horda (0 = la primera noche)
 inicio     = 18000   # tick del día en que empieza (medianoche)
-fin        = 0       # tick en que termina, el día SIGUIENTE por la mañana (0 = amanecer)
+fin        = 23000   # tick en que termina: 23000 = el sol se asoma por el horizonte
 dormir     = false   # ¿se puede dormir la noche de horda?
-cargada    = ""      # horda (preset) cargada como actual; solo informativo
+cargada    = "La Noche Roja"   # horda aplicada en "Evento activo"
 
 [oleadas]
-# Nº de oleadas = duración de la horda / intervalo (por defecto 6000 / 600 = 10)
+# Nº de oleadas = duración de la horda / intervalo (por defecto 5000 / 600 ≈ 8)
 intervalo   = 600   # ticks entre oleadas (20 = 1 s · 600 = 30 s · 1200 = 1 min)
 mobs_inicio = 20    # mobs en la primera oleada
 mobs_final  = 50    # mobs en la última (crece de forma lineal)
 maxspawn    = 160   # límite de mobs de la horda vivos a la vez. Si se llega al límite NO sale la siguiente
-descanso    = 0     # ticks de descanso al limpiar una oleada (0 = la siguiente al instante)
                     # oleada hasta que matéis mobs y baje; entonces sale y rellena hasta el límite otra vez.
 distancia   = 75    # a cuántos bloques del jugador aparecen
 
@@ -39,16 +37,8 @@ irrompibles = ["minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:net
                "minecraft:vault", "minecraft:respawn_anchor", "minecraft:reinforced_deepslate",
                "minecraft:budding_amethyst", "minecraft:conduit", "minecraft:dragon_egg",
                "minecraft:beacon"]
-# ---------------- Ambiente (colores y pasos necesitan reiniciar) ----------------
-ambiente   = true        # cielo, niebla, agua y plantas rojas
-cielo      = "#8B0000"
-niebla     = "#5A0000"
-agua       = "#6B0000"
-plantas    = "#7A1010"   # pasto y hojas
-particulas = "minecraft:crimson_spore"   # "" = sin partículas
+# ---------------- Ambiente (los colores, estrellas, partículas y música van en cada raid) ----------------
 oscurecer  = true        # bossbar roja con oscurecimiento y niebla
-transicion = 200         # ticks que dura el cambio de color gradual (10 s)
-pasos      = 10          # más pasos = más suave, pero más carga para el cliente
 # ---------------- Avisos ----------------
 aviso        = "¡HORDA EN CAMINO!"
 color        = "#FF0000"
@@ -62,15 +52,17 @@ volumen      = 1.0
 
 [orquesta]   # horda orquestada aplicada: tramos en orden "desde-hasta:horda" (oleadas de ESA horda; hasta 0 = hasta su última)
 #   Cada tramo empieza cuando matáis todo lo del anterior. Se crean y aplican desde el juego (Horda activa).
-on = false   # false = una única horda (la aplicada)
-inicio = -1   # inicio/fin propios de la orquesta aplicada (-1 = los de [horda])
-fin = -1
-etapas = []
+on = true   # hay una horda aplicada (la de ejemplo: La Noche Roja)
+inicio = 13000   # inicio/fin propios de la horda aplicada (-1 = los de [horda])
+fin = 23000
+etapas = ["1-4:Los Caídos", "3-6:La Plaga", "descanso:600", "6-10:Asalto Illager"]
 
 [apocalipsis]   # orquesta apocalipsis aplicada (se crea con ☠ en el juego)
 nombre = ""
 cada = 50
 primer = 50
+reunir = true   # 1 min antes avisa; al empezar teletransporta a todos al grupo de jugadores más grande
+musica = ""     # canción del apocalipsis (se sube desde el juego: Opciones > Apocalipsis)
 
 # =====================================================
 #                       MOBS

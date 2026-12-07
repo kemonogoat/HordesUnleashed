@@ -1,0 +1,66 @@
+# Hordes Unleashed - raid de ejemplo: Asalto Illager (ballestas, hachas y al final evocadores y devastadores). Dificultad alta.
+
+[oleadas]
+intervalo   = 800   # oleadas más espaciadas pero más duras
+mobs_inicio = 10
+mobs_final  = 30
+maxspawn    = 100
+distancia   = 60
+habilidades = true
+equipo_azar = true   # armas y armaduras al azar de todos los mods, con encantamientos al azar
+
+[misc]
+romper   = true
+oscurecer  = true
+aviso        = "¡EL ASALTO ILLAGER HA COMENZADO!"
+color        = "#C060FF"
+segundos     = 10
+bossbar      = "ASALTO ILLAGER"
+snd_inicio   = ["minecraft:event.raid.horn", "minecraft:entity.evoker.prepare_summon"]
+snd_oleada   = "minecraft:event.raid.horn"
+victoria     = "¡EL ASALTO HA SIDO REPELIDO!"
+snd_victoria = "minecraft:ui.toast.challenge_complete"
+volumen      = 1
+
+[raid_ambiente]
+on = true
+luna = "#D05AFF"
+cielo = "#2A0A3A"
+niebla = "#301040"
+estrellas = "#C080FF"
+particulas = "minecraft:witch"
+musica = ""
+
+# Saqueador con ballesta de carga rápida
+[mob]
+entidad = "minecraft:pillager"
+arma    = "minecraft:crossbow"
+encantamientos = "quick_charge:I, piercing:I"
+peso    = 40
+evo     = -1
+
+# Vindicador con hacha de hierro
+[mob]
+entidad = "minecraft:vindicator"
+arma    = "minecraft:iron_axe"
+encantamientos = "sharpness:I"
+peso    = 25
+evo     = 1
+
+# Bruja de apoyo
+[mob]
+entidad = "minecraft:witch"
+peso    = 6
+evo     = 0.5
+
+# Evocador: colmillos y vexes, solo hacia el final
+[mob]
+entidad = "minecraft:evoker"
+peso    = 0
+evo     = 0.8
+
+# Devastador: muy raro, en las últimas oleadas
+[mob]
+entidad = "minecraft:ravager"
+peso    = 0
+evo     = 0.4
