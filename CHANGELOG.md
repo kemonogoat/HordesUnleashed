@@ -1,6 +1,13 @@
 # Cambios
 
-Solo las versiones 2.3.0 y 2.8.1 tienen commit propio; las demás fueron versiones de trabajo.
+Solo las versiones 2.3.0, 2.8.1 y 2.8.2 tienen commit propio; las demás fueron versiones de trabajo.
+
+## 2.8.2 (2026-12-23)
+- Corregido: un cofre alcanzado por una explosión de la horda perdía su contenido.
+- Corregido: las explosiones de la horda soltaban los bloques como ítems y después se restauraban, así que se duplicaban.
+- Corregido: en una instalación nueva, la horda de ejemplo "La Noche Roja" quedaba sin aplicar y sin tramos.
+- Un bloque o cofre que un jugador coloca en un hueco se le devuelve con su contenido; los cofres dobles se conservan.
+- Rendimiento: los enemigos lejanos exploran menos al buscar camino y las raids ya no se releen del disco cada 10 s.
 
 ## 2.8.1 (2026-12-06)
 - Las oleadas esperan si nadie está en supervivencia, y las apariciones fallidas se reintentan.

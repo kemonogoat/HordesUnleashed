@@ -72,7 +72,7 @@ public final class HordeManager {
 
     /** Config de la horda que manda en la oleada actual (orquesta) -> romper, distancia, maxspawn... */
     private static HordaConfig cur = HordaConfig.C;
-    /** Presets de la orquesta ya leídos (se vacía al cambiar la config y cada 10 s). */
+    /** Presets de la orquesta ya leídos (se vacía al guardar, renombrar o borrar una raid y al cambiar la config). */
     private static final java.util.Map<String, HordaConfig> STAGE = new java.util.HashMap<>();
 
     /** Una oleada concreta: de qué horda sale, qué número de oleada es DENTRO de esa horda y si abre un tramo nuevo. */
@@ -81,10 +81,13 @@ public final class HordeManager {
     /** Raid que no existe (borrada o sin elegir): no aporta oleadas. */
     private static final HordaConfig MISSING = new HordaConfig();
 
+    /** Se guardó, renombró o borró una raid u horda: se vuelve a leer del disco. */
+    public static void presetsChanged() { STAGE.clear(); }
+
     private static HordaConfig preset(String name) {
         if (name == null || name.isBlank()) return MISSING;
         return STAGE.computeIfAbsent(name, k -> {
-            String t = HordaStore.presets().get(k);
+            String t = HordaStore.preset("", k);
             if (t == null) { HordeEquip.warn("raid \"" + k + "\" de la horda (no existe: se salta)"); return MISSING; }
             try { return HordaConfig.parse(t); }
             catch (Exception e) { HordeEquip.warn("raid \"" + k + "\" de la horda (" + e.getMessage() + ")"); return MISSING; }
@@ -117,8 +120,8 @@ public final class HordeManager {
         String n = HordaConfig.C.apocNombre;
         if (n == null || n.isBlank()) return null;
         HordaConfig a = STAGE.computeIfAbsent("\u0000apoc/" + n, k -> {
-            String t = HordaStore.presets("orch").get(n);
-            try { return t == null ? null : HordaConfig.parse(t); } catch (Exception e) { return null; }
+            String t = HordaStore.preset("orch", n);
+            try { return t == null ? MISSING : HordaConfig.parse(t); } catch (Exception e) { return MISSING; }   // también se recuerda que no existe
         });
         return a == null || a.etapas.isEmpty() ? null : a;
     }
@@ -459,7 +462,6 @@ public final class HordeManager {
         }
         // Oleadas en tiempo del SERVIDOR (no por jugador). maxspawn: si los mobs vivos llegan al limite,
         // la oleada que toca espera; en cuanto bajan del limite sale y rellena hasta el limite otra vez.
-        if (tick % 200 == 0) STAGE.clear();
         cur = stageCfg(Math.max(1, data.wavesDone));
         HordaConfig h = stageCfg(data.wavesDone + 1);
         if (data.nextAbs <= 0) data.nextAbs = data.startAbs + (long) data.wavesDone * c.intervalo;   // datos viejos

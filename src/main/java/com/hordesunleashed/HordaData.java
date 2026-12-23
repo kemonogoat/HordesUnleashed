@@ -29,7 +29,8 @@ public final class HordaData extends SavedData {
     /** entidades decorativas retiradas (cuadros, marcos, soportes de armadura). */
     public final List<CompoundTag> entities = new ArrayList<>();
 
-    public record Snap(BlockState state, @Nullable CompoundTag be) {}
+    /** gone = lo quitó la horda: si al terminar hay algo en su sitio, lo puso un jugador. */
+    public record Snap(BlockState state, @Nullable CompoundTag be, boolean gone) {}
 
     public static HordaData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(
@@ -53,7 +54,7 @@ public final class HordaData extends SavedData {
         for (Tag x : t.getList("blocks", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) x;
             BlockState s = NbtUtils.readBlockState(blockLookup, c.getCompound("s"));
-            d.blocks.put(c.getLong("p"), new Snap(s, c.contains("be") ? c.getCompound("be") : null));
+            d.blocks.put(c.getLong("p"), new Snap(s, c.contains("be") ? c.getCompound("be") : null, c.getBoolean("g")));
         }
         for (Tag x : t.getList("ents", Tag.TAG_COMPOUND)) d.entities.add((CompoundTag) x);
         return d;
@@ -78,6 +79,7 @@ public final class HordaData extends SavedData {
             c.putLong("p", e.getKey());
             c.put("s", NbtUtils.writeBlockState(e.getValue().state()));
             if (e.getValue().be() != null) c.put("be", e.getValue().be());
+            if (e.getValue().gone()) c.putBoolean("g", true);
             bl.add(c);
         }
         t.put("blocks", bl);

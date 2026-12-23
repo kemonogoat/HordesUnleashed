@@ -36,6 +36,12 @@ public final class HordaStore {
 
     public static Map<String, String> presets() { return presets(""); }
 
+    /** Texto de una sola raid u horda guardada (null si no existe). */
+    public static String preset(String kind, String name) {
+        Path p = dir(kind).resolve(clean(name) + ".toml");
+        try { return Files.exists(p) ? Files.readString(p, StandardCharsets.UTF_8) : null; } catch (IOException e) { return null; }
+    }
+
     public static Map<String, String> presets(String kind) {
         Map<String, String> out = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Path d = dir(kind);
@@ -61,6 +67,7 @@ public final class HordaStore {
         String norm = "orch".equals(kind) ? HordaConfig.orchToml(c.etapas, c.mega, c.orqInicio, c.orqFin, c.apocMusica) : c.toToml();
         Files.createDirectories(dir(kind));
         Files.writeString(dir(kind).resolve(n + ".toml"), norm, StandardCharsets.UTF_8);
+        HordeManager.presetsChanged();
         return n;
     }
 
@@ -114,6 +121,7 @@ public final class HordaStore {
                         HordaConfig.orchToml(o.etapas, o.mega, o.orqInicio, o.orqFin, o.apocMusica), StandardCharsets.UTF_8);
             }
         }
+        HordeManager.presetsChanged();
         if (changed) apply(cur.toToml());
         return b;
     }
@@ -172,6 +180,7 @@ public final class HordaStore {
         String n = clean(name);
         if (n.isEmpty()) return;
         Files.deleteIfExists(dir(kind).resolve(n + ".toml"));
+        HordeManager.presetsChanged();
         // si era la horda aplicada (o el apocalipsis), deja de estarlo
         HordaConfig cur = HordaConfig.parse(current());
         boolean ch = false;
@@ -194,10 +203,10 @@ public final class HordaStore {
      * ninguna, la horda deja de estar aplicada.
      */
     public static void validate() throws IOException {
+        ensureDefaults();   // antes de leer la lista: si no, en una instalación nueva la horda de ejemplo "no existe" y se desaplica
         HordaConfig cur = HordaConfig.parse(current());
         Map<String, String> orchs = presets("orch"), raids = presets();
         boolean ch = false;
-        ensureDefaults();
         if (cur.orquesta && !(cur.cargadaRaid ? raids : orchs).containsKey(cur.cargada)) { cur.orquesta = false; cur.etapas.clear(); ch = true; }
         if (cur.orquesta && cur.etapas.removeIf(st -> !st.isRest() && !raids.containsKey(st.preset))) ch = true;
         if (cur.orquesta && cur.etapas.stream().allMatch(HordaConfig.Stage::isRest)) { cur.orquesta = false; cur.etapas.clear(); ch = true; }

@@ -3,7 +3,6 @@ package com.hordesunleashed;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,7 +53,8 @@ public final class HordeMobs {
     private static final Map<Integer, State> STATE = new HashMap<>();
 
     public static final class State {
-        long nextSwap, nextLeap;
+        long nextSwap, nextLeap, nextPath;
+        boolean sees;   // tirador de TACZ: ¿ve a su objetivo? (se mira cada 4 ticks)
         public long nextShot, nextSkill;
         Vec3 lastPos;
         BlockPos digPos;
@@ -202,8 +202,10 @@ public final class HordeMobs {
         if (ALIVE.isEmpty()) return;
         for (Mob m : GUNNERS) {   // TACZ: disparan cuando ven al jugador (el arma marca la cadencia)
             LivingEntity t = m.getTarget();
-            if (m.isAlive() && t != null && t.isAlive() && m.distanceToSqr(t) < 64 * 64 && m.hasLineOfSight(t))
-                com.hordesunleashed.compat.TaczCompat.fire(m, t);
+            State st = STATE.get(m.getId());
+            if (st == null || !m.isAlive() || t == null || !t.isAlive() || m.distanceToSqr(t) >= 64 * 64) continue;
+            if ((m.getId() + tick) % 4 == 0) st.sees = m.hasLineOfSight(t);
+            if (st.sees) com.hordesunleashed.compat.TaczCompat.fire(m, t);
         }
         if (tick % 20 == 0) glowLast();
         List<Mob> list = new ArrayList<>(ALIVE);
@@ -228,7 +230,13 @@ public final class HordeMobs {
         enrage(m, tgt);   // se reafirma cada 10 ticks: nunca se calman ni cambian de objetivo a otro mob
 
         double dist = m.distanceTo(tgt);
-        if (dist > 3 && (m.getNavigation().isDone() || dist > 24)) m.getNavigation().moveTo(tgt, 1.0);
+        // buscar camino es lo más caro de la horda: de lejos basta con acercarse, así que cada búsqueda (también las de la
+        // IA vanilla) explora menos cuanto más lejos está; y si no hay camino no se insiste cada vez
+        m.getNavigation().setMaxVisitedNodesMultiplier(dist > 48 ? 0.2f : dist > 24 ? 0.35f : 1f);
+        if (dist > 3 && now >= st.nextPath && (m.getNavigation().isDone() || dist > 24)) {
+            boolean ok = m.getNavigation().moveTo(tgt, 1.0);
+            st.nextPath = now + (ok ? dist > 24 ? 40 : 10 : 30);
+        }
 
         guns(l, m, st, tgt, dist, now);
         if (m.getPersistentData().getBoolean(SKILLS)) com.hordesunleashed.compat.WeaponSkills.tryUse(l, m, tgt, dist, now, st);
@@ -373,6 +381,6 @@ public final class HordeMobs {
         if (s.isAir() || s.getCollisionShape(l, p).isEmpty()) return false;
         if (s.getDestroySpeed(l, p) < 0) return false;             // bedrock, barreras, portales...
         if (!l.getWorldBorder().isWithinBounds(p)) return false;
-        return !HordaConfig.C.irrompibles.contains(BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString());
+        return !HordaConfig.C.irrompible(s.getBlock());
     }
 }

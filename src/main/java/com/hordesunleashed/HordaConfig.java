@@ -53,6 +53,20 @@ public final class HordaConfig {
     public boolean romper = true;
     public int bloquesPorTick = 4;
     public final Set<String> irrompibles = new LinkedHashSet<>();
+    private Set<net.minecraft.world.level.block.Block> solidos;
+
+    /** ¿La horda no puede romper este bloque? (la lista se pasa a bloques una sola vez) */
+    public boolean irrompible(net.minecraft.world.level.block.Block b) {
+        if (solidos == null) {
+            Set<net.minecraft.world.level.block.Block> s = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            for (String id : irrompibles) {
+                var rl = net.minecraft.resources.ResourceLocation.tryParse(id);
+                if (rl != null) net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(rl).ifPresent(s::add);
+            }
+            solidos = s;
+        }
+        return solidos.contains(b);
+    }
     // ambiente global: solo el oscurecimiento de la bossbar y cuánto tarda el fundido de colores
     public boolean oscurecer = true;
 

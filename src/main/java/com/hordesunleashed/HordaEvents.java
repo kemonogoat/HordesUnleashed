@@ -112,10 +112,9 @@ public final class HordaEvents {
             return;
         }
         // la lista de irrompibles también protege de explosiones
-        e.getAffectedBlocks().removeIf(p -> HordaConfig.C.irrompibles.contains(
-                BuiltInRegistries.BLOCK.getKey(l.getBlockState(p).getBlock()).toString()));
-        for (var p : e.getAffectedBlocks())
-            if (!l.getBlockState(p).isAir()) BlockRestorer.snapshotArea(l, HordeManager.data, p);
+        e.getAffectedBlocks().removeIf(p -> HordaConfig.C.irrompible(l.getBlockState(p).getBlock()));
+        BlockRestorer.explode(l, HordeManager.data, e.getAffectedBlocks());
+        e.getAffectedBlocks().clear();   // ya se quitaron: así la explosión no los suelta como ítems (se duplicarían)
     }
 
     /** Las flechas de la horda no rompen cuadros, marcos ni soportes. */

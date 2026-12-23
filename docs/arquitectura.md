@@ -42,6 +42,9 @@ Si nadie está en supervivencia o aventura, las oleadas esperan.
 | `compat/WeaponSkills` | Habilidades de clic derecho mediante un jugador falso |
 | `mixin/` | Color del cielo, luna, estrellas y rayos (solo cliente) |
 
+## Restauración de bloques
+`snapshot` guarda el bloque y su contenido; `markGone` lo marca como roto y lo vacía **justo antes** de quitarlo. Vaciarlo antes haría que el siguiente registro guardara un cofre vacío. Las explosiones pasan por `BlockRestorer.explode`, que quita los bloques sin soltar ítems.
+
 ## Archivos
 | Ruta | Contenido |
 |---|---|
@@ -95,6 +98,7 @@ Cuando quedan 5 mobs o menos de una oleada y ninguno en cola, brillan.
 `HordeScreen` dibuja todo en modo inmediato: cada elemento dibujado registra su zona de clic. Hay capas para la ventana normal, el selector de entidades, las listas, el menú contextual y los diálogos. Pestañas: horda activa (con el creador de hordas), editor de raids y opciones. Sin mundo abierto trabaja sobre los archivos locales. Al cerrarlo conserva lo que no se guardó.
 
 ## Rendimiento
-- Las raids de la horda se guardan en caché y se releen cada 200 ticks o al cambiar la configuración.
+- Las raids de la horda se guardan en caché y se releen al guardarlas, renombrarlas, borrarlas o cambiar la configuración.
+- Buscar camino es lo más caro. Los mobs a más de 24 bloques exploran menos (`setMaxVisitedNodesMultiplier`) y se repite la búsqueda con menos frecuencia (`HordeMobs.step`).
 - `por_tick` limita los bloques rotos por tick en toda la horda.
 - El editor calcula una vez por fotograma lo que es costoso.
