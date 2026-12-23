@@ -1,63 +1,67 @@
-# Hordes Unleashed: mapa del código y guía para portar
+# Guía para portar
 
-Lenguaje: **Java 21**, NeoForge 1.21.1 (ModDevGradle). Sin dependencias obligatorias.
-Compatibilidades opcionales por reflexión o por etiquetas (si el mod no está, no pasa nada).
+Base probada: **NeoForge 1.21.1, Java 21**. Los pasos para otras versiones son orientativos; ninguno se ha compilado.
 
-## Archivos (qué hace cada uno)
-| Archivo | Qué hace | ¿Depende de la versión? |
+## Orden recomendado
+1. Actualizar `build.gradle` y `neoforge.mods.toml` (versiones de Minecraft y del modloader).
+2. Compilar primero la lógica: `HordaConfig` y `HordaStore`.
+3. Seguir con `HordaData`, `HordeEquip`, `HordeMobs`, `BlockRestorer` y `HordeManager`.
+4. Conectar `HordaEvents`, `HordaCommands` y `HordaNet`. Aquí el servidor ya se puede probar con `/horda`.
+5. Portar `client/HordeScreen`.
+6. Dejar para el final los mixins, `ClientSky`, `SpawnGlow` y `ClientMusic`: son opcionales y son lo que más cambia.
+
+## Dependencia de cada archivo
+| Archivo | Cambio esperado | Motivo |
 |---|---|---|
-| `HordaMod` | Punto de entrada: carga la config, registra eventos, red y la pantalla del cliente | Poco (anotación @Mod, buses) |
-| `HordaConfig` | Modelo de datos + leer/escribir TOML (night-config) | **No** (lógica pura) |
-| `HordaStore` | Archivos: config, presets, orquestas, aplicar | No |
-| `HordaNet` | Paquetes opcionales cliente↔servidor (NBT comprimido) | **Sí**: API de payloads de NeoForge |
-| `HordeManager` | Calendario (horda activa / apocalipsis), oleadas, orquesta, aparición con almas, bossbar, clima | Medio: ServerBossEvent, partículas, clima |
-| `HordeMobs` | Spawn, IA extra (enfurecer, cavar, saltar, cambio de arma, armas de mods, brillo) | Medio: clases de mobs, navegación |
-| `HordeEquip` | Equipo, encantamientos, efectos, ítems con componentes | **Sí**: componentes de ítems (1.20.5+), registro de encantamientos (1.21+) |
-| `BlockRestorer` | Guarda y regenera todo lo roto | Medio: BlockEntity NBT |
-| `SkyFx` | Cielo rojo con biomas falsos generados | **Sí**: formato de bioma JSON, pack_format, paquete de chunks |
-| `HordaEvents` | Eventos del juego (drops, explosiones, sueño, chunks) | **Sí**: nombres de eventos NeoForge |
-| `HordaCommands` | /horda iniciar · apocalipsis · detener · oleada · info | Poco (Brigadier) |
-| `compat/TaczCompat` | Armas de TACZ en mobs (reflexión) | Depende de la API de TACZ |
-| `client/ClientHooks` | Botón "Config" del mod (IConfigScreenFactory) | **Sí** |
-| `client/HordeScreen` | Todo el editor (GUI inmediata: dibuja y registra zonas clicables) | **Sí**: GuiGraphics, EditBox, render de entidades |
-| `tools/lang.py` | Genera los idiomas (en_us + es_*): `python3 tools/lang.py` | No |
+| `HordaConfig`, `HordaStore` | Casi nada | Lógica y archivos; usan night-config y la carpeta de configuración |
+| `HordaCommands` | Poco | Brigadier |
+| `HordaMusic` | Poco | Archivos y paquetes |
+| `HordeManager` | Medio | Barra, partículas, clima, teletransporte |
+| `HordeMobs` | Medio | Aparición, navegación, atributos |
+| `BlockRestorer`, `HordaData` | Medio | NBT de bloques y `SavedData` |
+| `HordeEquip` | **Alto** | Componentes de ítems y registro de encantamientos |
+| `HordaEvents`, `HordaNet`, `HordaMod` | **Alto** | API del modloader |
+| `client/HordeScreen` | **Alto** | `GuiGraphics` y dibujo de entidades |
+| `client/ClientSky`, `SpawnGlow`, `mixin/` | **Alto** | Render interno de Minecraft |
+| `compat/` | Según cada mod | Reflexión: si falla, se desactiva |
 
-## Al portar a otra versión, revisar en este orden
-1. `build.gradle` / `gradle.properties`: versión de NeoForge (o Forge/Fabric) y de ModDevGradle.
-2. `HordaNet`: registro de payloads (en Forge 1.20.1 es SimpleChannel).
-3. `HordeEquip.item/itemText`: en 1.20.4 y anteriores los ítems usan NBT en vez de componentes.
-4. `HordeEquip.enchant`: antes de 1.21 los encantamientos no son registro dinámico (`Enchantments.X` directo).
-5. `SkyFx`: formato de biomas y del paquete de datos de chunk.
-6. `client/HordeScreen`: `GuiGraphics` existe desde 1.20; antes es `PoseStack` + `GuiComponent`.
-7. `HordaEvents`: nombres de eventos (`EntityJoinLevelEvent`, `ChunkWatchEvent.Sent`, `CanPlayerSleepEvent`...).
+## Versiones más nuevas
+- **1.21.2:** `MobSpawnType` pasa a `EntitySpawnReason`, `create` pide el motivo, `getMinBuildHeight` pasa a `getMinY` y el cielo se dibuja en `SkyRenderer` (rehacer los mixins de luna y estrellas).
+- **1.21.5:** los getters de `CompoundTag` devuelven `Optional`, `SavedData` usa códecs, desaparecen clases como `SwordItem` y el render pasa a `RenderPipeline` (sin `VertexBuffer`).
+- **1.21.6:** la interfaz se dibuja en dos fases y las matrices de `GuiGraphics` son 2D.
+- **1.21.11:** `ResourceLocation` pasa a llamarse `Identifier`.
 
-## Otro modloader
+## Forge 1.20.1
+- Java 17 y `mods.toml` en lugar de `neoforge.mods.toml`.
+- Eventos en `MinecraftForge.EVENT_BUS`; el tick usa `TickEvent.ServerTickEvent` con fase.
+- **Red:** `SimpleChannel`, aceptando cualquier versión para que siga siendo opcional.
+- **Ítems:** NBT en vez de componentes (`HordeEquip.item` e `itemText`).
+- **Encantamientos y efectos:** se usan directamente, no como `Holder`.
+- `new ResourceLocation(a, b)` en lugar de `fromNamespaceAndPath`.
+- `AttributeModifier` se identifica con UUID.
+- `SavedData.computeIfAbsent(load, create, nombre)`, sin `Factory`.
+- Pantalla de configuración: `ConfigScreenHandler.ConfigScreenFactory`.
 
-### Forge 1.20.1
-- `@Mod` con `FMLJavaModLoadingContext`; eventos en `MinecraftForge.EVENT_BUS` (mismos nombres casi todos).
-- Red: `SimpleChannel` con `NetworkRegistry.ChannelBuilder` y `acceptedVersions(v -> true)` para que siga siendo opcional en el cliente.
-- Ítems con NBT (ver punto 3 de arriba); encantamientos con `EnchantmentHelper.setEnchantments`.
-- Config screen: `ConfigScreenHandler.ConfigScreenFactory` en `ModLoadingContext.registerExtensionPoint`.
-- `HordaData` (SavedData): `computeIfAbsent(load, create, name)` sin `Factory`.
+## Fabric
+| NeoForge | Fabric |
+|---|---|
+| `@Mod` | `ModInitializer` y `ClientModInitializer` |
+| `ServerTickEvent` | `ServerTickEvents.END_SERVER_TICK` |
+| `RegisterCommandsEvent` | `CommandRegistrationCallback` |
+| Registro de paquetes | `PayloadTypeRegistry` con los mismos records; `ServerPlayNetworking.canSend` antes de enviar |
+| `EntityJoinLevelEvent` / `EntityLeaveLevelEvent` | `ServerEntityEvents.ENTITY_LOAD` / `ENTITY_UNLOAD` |
+| Entrada y salida de jugadores | `ServerPlayConnectionEvents` |
+| `CanPlayerSleepEvent` | `EntitySleepEvents.ALLOW_SLEEPING` |
+| Drops, explosiones, daño, proyectiles, `EntityMobGriefingEvent` | Sin equivalente completo: mixins |
+| `FakePlayer` | `FakePlayer` de Fabric API |
+| Botón de configuración | `ModMenuApi` (Mod Menu) |
+| night-config | Incluirlo en el `.jar` con `include` |
 
-### Fabric
-- Entrada: `ModInitializer` (servidor) + `ClientModInitializer` (`HordeScreen`, Mod Menu con `ModMenuApi` para el botón Config).
-- Ticks: `ServerTickEvents.END_SERVER_TICK` → `HordeManager.tick`.
-- Comandos: `CommandRegistrationCallback.EVENT`.
-- Red (1.20.5+): `PayloadTypeRegistry.playC2S()/playS2C()` reutilizando los mismos records de `HordaNet`.
-- Eventos de entidades/bloques usados en `HordaEvents`: muerte y drops (`ServerLivingEntityEvents.AFTER_DEATH` + mixin a `dropAllDeathLoot`),
-  explosiones (mixin a `Explosion.finalizeExplosion` o `ExplosionEvent` de Fabric API si existe), sueño (`EntitySleepEvents.ALLOW_SLEEPING`),
-  chunk enviado (`ServerChunkEvents` + mixin a `ChunkMap.playerLoadedChunk`).
-- night-config no viene con Fabric: añadirlo con `include` (jar-in-jar) o cambiar `HordaConfig` a un parser TOML propio (solo usa tablas, listas, números, texto y booleanos).
+## Integraciones
+- **Scorched Guns:** sin código propio; la etiqueta `scguns:GunnerChecked` evita que reparta armas al azar.
+- **TACZ:** `compat/TaczCompat`, por reflexión sobre `IGunOperator`.
+- **Cataclysm y armas arrojadizas:** `compat/ModWeapons`, por id de ítem y de entidad.
+- **Otros mods:** los mobs, ítems, efectos y encantamientos se leen del registro.
 
-## Integraciones opcionales
-- **ScorchedGuns**: no hay código; se usa la etiqueta `scguns:GunnerChecked` (para que no reparta armas al azar) y su propio evento de equipar.
-- **TACZ**: `compat/TaczCompat` por reflexión (`IGunOperator`); si cambia su API, solo se toca ese archivo.
-- **Cualquier mod**: las IDs de entidades, ítems, efectos y encantamientos se leen del registro, así que funcionan sin código extra.
-
-## Rendimiento (por qué es ligero)
-- La IA extra de cada mob piensa 1 vez cada 10 ticks, escalonada por id.
-- La aparición va de 2 en 2 por segundo; el cap (maxspawn) limita mobs vivos + en cola.
-- Los presets de la orquesta se leen una vez y se cachean (se refrescan cada 10 s).
-- El GUI cachea por fotograma las comprobaciones de "sin guardar" y la búsqueda de bloques.
-- Los biomas del cielo rojo se generan una vez; el cambio de color va por pasos.
+## Comprobación
+Usar la lista mínima de [docs/desarrollo.md](docs/desarrollo.md#probar), en especial la entrada de un cliente sin el mod y la restauración de bloques.

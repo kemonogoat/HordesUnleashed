@@ -90,7 +90,7 @@ public final class HordaNet {
         @Override public Type<SpawnMark> type() { return TYPE; }
     }
 
-    /** Envía el ambiente solo a quien tiene el mod (los demás ven el cielo rojo por biomas). */
+    /** Envía el ambiente solo a quien tiene el mod (los demás no ven ningún cambio). */
     public static void sendSky(ServerPlayer p, Sky s) {
         if (p.connection.hasChannel(Sky.TYPE)) PacketDistributor.sendToPlayer(p, s);
     }

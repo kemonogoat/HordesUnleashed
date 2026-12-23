@@ -1,39 +1,64 @@
 # Hordes Unleashed
 
-Mod para **NeoForge 1.21.1** que añade un sistema de hordas progresivas basado en los días de juego: oleadas de enemigos cada vez más exigentes, hordas orquestadas que combinan varios tipos de enemigos y un modo apocalipsis. Todo el contenido se crea y se ajusta desde un editor integrado en el juego.
+Mod para **NeoForge 1.21.1** que añade hordas de enemigos por días de juego, con oleadas progresivas, un modo apocalipsis y un editor integrado.
+
+## Conceptos
+| Nivel | Qué es |
+|---|---|
+| **Oleada** | Un grupo de enemigos que aparece a la vez |
+| **Raid** | Lista de enemigos con sus opciones, su ambiente y su música |
+| **Horda** | Línea de tiempo que encadena raids y descansos |
+| **Apocalipsis** | Horda especial con calendario propio y sin hora de fin |
 
 ## Características
+- **Calendario** por días, con presagios la mañana anterior a la noche de horda.
+- **Oleadas progresivas:** limpiar una adelanta la siguiente, y la mezcla de enemigos evoluciona.
+- **Bloques restaurados:** los enemigos cavan y rompen; al terminar, todo vuelve a su sitio.
+- **Ambiente por raid:** luna, cielo, niebla, estrellas, partículas y música `.ogg`.
+- **Apocalipsis:** reúne a los jugadores, con tormenta constante y enemigos reforzados.
+- **Otros mods:** acepta sus mobs, ítems y efectos. Los enemigos usan armas de TACZ, Scorched Guns y Cataclysm.
+- **Opcional en el cliente:** sin el mod se puede entrar; solo faltan el editor, el ambiente y la música.
 
-- **Hordas por días** con oleadas progresivas y evolución de los enemigos.
-- **Orquestas:** combinaciones de varias hordas que se lanzan de forma coordinada, con su propio creador.
-- **Modo apocalipsis** para partidas de máxima dificultad.
-- **Editor integrado** (solo operadores): composición de cada horda, equipo de los enemigos arrastrando objetos desde el inventario, efectos, encantamientos, peso de aparición y evolución.
-- **Aplicación inmediata:** los cambios se guardan y se aplican en el servidor al momento.
-- **Exportación e importación** de hordas mediante el portapapeles, para compartirlas entre mundos o jugadores.
-- Enemigos con agresividad total hacia los jugadores; si portan armas de **Scorched Guns** o **TACZ**, las utilizan.
-- **Opcional en el cliente:** los jugadores sin el mod pueden conectarse igualmente.
+## Primeros pasos
+1. Instalar el `.jar` en la carpeta `mods/` del servidor o de la partida local. Para usar el editor, también en el cliente.
+2. Abrir **Mods → Hordes Unleashed → Config** (requiere ser operador).
+3. En la pestaña **Horda activa**, elegir una raid o una horda y pulsar **Aplicar**.
+4. Probarla con `/horda siguiente`.
 
-## Uso
+Incluye tres raids (Los Caídos, La Plaga, Asalto Illager) y una horda (La Noche Roja) de ejemplo.
 
-- Editor: **Mods → Hordes Unleashed → Config** (o desde Mod Menu).
-  - **Horda activa:** selección de hordas individuales u orquestadas y creador de orquestas.
-  - **Editor:** enemigos de cada horda y su equipo.
-  - **Opciones:** ajustes por horda y ajustes globales.
-- Comandos (operadores): `/horda iniciar | apocalipsis | detener | oleada | info`.
-- `config/hordesunleashed.toml` y `config/hordesunleashed_presets/` los gestiona el propio mod; no requieren edición manual.
+## Editor
+- **Horda activa:** qué horda y qué apocalipsis están aplicados, y el creador de hordas.
+- **Editor de raids:** enemigos, equipo (arrastrando desde el inventario), efectos, encantamientos, peso y evolución.
+- **Opciones:** ajustes de cada raid y globales.
 
-## Compilación
+Los cambios se aplican al momento. Las raids y hordas se comparten por el portapapeles.
 
-Requiere Java 21 (Gradle lo descarga automáticamente si no está disponible).
+## Comandos
+Requieren ser operador.
 
+| Comando | Acción |
+|---|---|
+| `/horda iniciar` | Inicia la horda aplicada |
+| `/horda siguiente` | Lanza ya la próxima programada |
+| `/horda apocalipsis` | Inicia el apocalipsis aplicado |
+| `/horda oleada` | Adelanta la siguiente oleada |
+| `/horda info` | Muestra el estado |
+| `/horda detener` | Termina la horda |
+
+## Configuración
+La gestiona el editor en `config/hordesunleashed.toml` y `config/hordesunleashed_presets/`; no hace falta editarla a mano. Formato en [docs/arquitectura.md](docs/arquitectura.md#formato-toml).
+
+## Desarrollo
 ```
 ./gradlew build
 ```
 
-El `.jar` se genera en `build/libs/HordesUnleashed-1.21.1-<versión>.jar`.
-
-Para portar el mod a otra versión o modloader, consulta [PORTING.md](PORTING.md).
+- [AGENTS.md](AGENTS.md): punto de entrada para continuar el proyecto.
+- [docs/arquitectura.md](docs/arquitectura.md): cómo funciona.
+- [docs/desarrollo.md](docs/desarrollo.md): compilar, probar y publicar.
+- [PORTING.md](PORTING.md): otras versiones y modloaders.
+- [docs/pendientes.md](docs/pendientes.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## Licencia
-
-Distribuido bajo la [Apache License 2.0](LICENSE). El software se proporciona «tal cual», sin garantías de ningún tipo.
+[Apache License 2.0](LICENSE). El software se proporciona «tal cual», sin garantías de ningún tipo.
